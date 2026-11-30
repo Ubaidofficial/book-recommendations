@@ -115,8 +115,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
         <script
           async
-          src="https://sourcetrack-api-staging.up.railway.app/tracker.min.js"
-          data-site-key="ae77737b-5211-4cba-8da9-9da94d9d5abb"
+          src="https://track2.bookmentions.net/tracker.min.js"
+          data-site-key="79638a99-3500-4357-9e61-7c356cba1957"
         />
       </head>
       <body className="bg-bg text-ink antialiased min-h-screen flex flex-col">

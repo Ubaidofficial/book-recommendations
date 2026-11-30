@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 — SourceTrack: send analytics to production again, not staging
+
+Since #12 (deployed 2026-11-04 20:47 UTC) the root layout loaded the tracker from `sourcetrack-api-staging.up.railway.app` with the staging site key `ae77737b-…`, so every visit went to SourceTrack's staging project. The production bookmentions.net site's last event is 2026-11-04 20:47:52 UTC, and its weekly report has shown 0 visitors since. The tag in `src/app/layout.tsx` now loads `https://track2.bookmentions.net/tracker.min.js` (the production site's active tracking domain) with the production site key `79638a99-3500-4357-9e61-7c356cba1957`. That is the only bookmentions.net site in SourceTrack's production database and the same key the site used before #12. There is still exactly one tracker tag. The queue stub before it stays: the production tracker reads the same `_q` queue. Events from 4 Nov until this deploy stay in staging and are not copied over.
+
 ## 2026-11-28 — Publish gate: one page a day when search traffic is rising
 
 The indexing-gated daily publish only published when the indexed count in SEOConsole's rotating inspection sample rose. That count sat at 135 from 11-24 to 11-28 while Google 7-day clicks rose 31 -> 56 and impressions 5,908 -> 9,796, so five days in a row published nothing. The owner chose option 1 of the two-week review: a new decision `traffic_up` in `ops/scheduled-tasks/indexing-gated-publish.md` (step A) allows **1** page on a day that is not `improved` and not `declined` when week-on-week Google clicks and impressions both rose, today's 7-day clicks and impressions are not below the previous log row's, and nothing was de-indexed. `improved` still allows 2; `flat`/`declined` still allow 0. Every other guard and the step-E optimization gate are unchanged. The scheduled task's instructions were updated to match.
