@@ -8,6 +8,7 @@ import { BookSectionHeading, DraftNotesLabel } from "./primitives";
  * block renders nothing when none of the lists parsed.
  */
 export function ReaderFit({
+  bookTitle,
   bestFor,
   notFor,
   themes,
@@ -15,6 +16,7 @@ export function ReaderFit({
   dated,
   cta,
 }: {
+  bookTitle: string;
   bestFor: string[];
   notFor: string[];
   themes: string[];
@@ -25,7 +27,7 @@ export function ReaderFit({
   if (bestFor.length === 0 && notFor.length === 0) return null;
   return (
     <section className="mb-16" aria-labelledby="fit">
-      <BookSectionHeading id="fit" title="Is it for you?" dek="Who it suits, and when you might want to skip it." />
+      <BookSectionHeading id="fit" title={`Who should read ${bookTitle}?`} dek="Who it suits, and when you might want to skip it." />
       <div className="mb-4">
         <DraftNotesLabel reviewed={reviewed} dated={dated} />
       </div>

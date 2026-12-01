@@ -200,7 +200,7 @@ export function PersonShelf({
           {" · "}Drag the book to turn it over
         </p>
         <div>
-          <h3 className="type-h3 text-ink">{book.title}</h3>
+          <p className="type-h3 text-ink">{book.title}</p>
           {book.author && <p className="text-sm text-muted mt-0.5">by {book.author}</p>}
         </div>
         {book.quote && (

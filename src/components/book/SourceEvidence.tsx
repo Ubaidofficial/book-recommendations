@@ -82,7 +82,7 @@ export function SourceEvidence({
       <span id="proof-signals" className="block -translate-y-24" aria-hidden="true" />
       <BookSectionHeading
         id="evidence-h"
-        title="Who said it, and where"
+        title={`Where people recommended ${bookTitle}`}
         dek="Sources we could tie to the person who recommended it: their own account, website, an interview or an episode page. A quote appears only when we could match it to that source."
       />
       {/* What the headline count rests on, stated before the evidence so "recommended by N people" is never read as N verified sources. */}

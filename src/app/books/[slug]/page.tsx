@@ -727,6 +727,7 @@ export default async function BookDetailPage({ params }: Props) {
         </section>
 
         <ReaderFit
+          bookTitle={bookTitle}
           bestFor={bestForItems}
           notFor={notForItems}
           themes={themesRaw}
@@ -755,7 +756,7 @@ export default async function BookDetailPage({ params }: Props) {
 
         {showDescription && (
           <section className="mb-16 max-w-3xl" aria-labelledby="about-book">
-            <h2 id="about-book" className="type-h3 text-ink mb-3">About the book</h2>
+            <h2 id="about-book" className="type-h3 text-ink mb-3">{`About ${bookTitle}`}</h2>
             <p className="prose-body text-muted-strong">{descriptionText}</p>
           </section>
         )}
@@ -787,7 +788,7 @@ export default async function BookDetailPage({ params }: Props) {
         )}
 
       {/* Recommended by notable people — compact scannable face grid. Sources
-          and quotes live in "Who said it, and where" below, behind the
+          and quotes live in "Where people recommended <book>" below, behind the
           attribution gate; this grid only names people. */}
       {notableRecommenders.length > 0 && (
         <section className="mb-12" aria-labelledby="who-recommended">
@@ -823,7 +824,7 @@ export default async function BookDetailPage({ params }: Props) {
         </section>
       )}
 
-      <ProfessionBars roles={insights.roles} />
+      <ProfessionBars bookTitle={bookTitle} roles={insights.roles} />
 
       <UnlikelyPair pair={insights.unlikelyPair} />
 
@@ -965,7 +966,7 @@ export default async function BookDetailPage({ params }: Props) {
         };
         return (
           <section className="mb-14">
-            <h2 data-reveal className="type-h2 text-ink mb-5">Appears in</h2>
+            <h2 data-reveal className="type-h2 text-ink mb-5">{`Lists featuring ${bookTitle}`}</h2>
             <RelatedListCards
               items={finalList
                 .filter(({ l }) => isValidSlug(l.slug))
