@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 — Semantic SEO phase 1: heading hierarchy and entity-named headings
+
+Template-level fixes from a semantic-SEO review of one indexed page per type (list, series, person, book):
+- **Footer column labels are no longer `<h2>`** (`src/components/Footer.tsx`). Every page carried seven footer H2s ("Most recommended books", "People", "Topics", "Discover", "Info", "Legal", "Help"); on book pages they came before the H1 in the HTML because the page body streams in after the layout. Now the H1 is the first heading on every page type checked.
+- **Book page sections name the book** instead of generic labels: "Is it for you?" -> "Who should read <Title>?", "About the book" -> "About <Title>", "Who recommends it, by profession" -> "Who recommends <Title>, by profession", "Who said it, and where" -> "Where people recommended <Title>", "Read next" -> "What to read after <Title>", "Appears in" -> "Lists featuring <Title>".
+- **Person page**: "On the shelf" -> "Top picks from <Name>'s reading list"; the shelf's selected-book title is no longer an `<h3>`, so it no longer duplicates the same book's H3 in the full library below.
+List and series pages already open with an answer near the top and use question-style, entity-named headings, so they are unchanged. Checked on a local production build against live data: one H1, H1 first, no duplicate H3 on /books/the-martian-andy-weir, /people/bill-gates, /lists/best-project-management-books and /series/andy-weir-books-in-order.
+
 ## 2026-11-30 — SourceTrack: send analytics to production again, not staging
 
 Since #12 (deployed 2026-11-04 20:47 UTC) the root layout loaded the tracker from `sourcetrack-api-staging.up.railway.app` with the staging site key `ae77737b-…`, so every visit went to SourceTrack's staging project. The production bookmentions.net site's last event is 2026-11-04 20:47:52 UTC, and its weekly report has shown 0 visitors since. The tag in `src/app/layout.tsx` now loads `https://track2.bookmentions.net/tracker.min.js` (the production site's active tracking domain) with the production site key `79638a99-3500-4357-9e61-7c356cba1957`. That is the only bookmentions.net site in SourceTrack's production database and the same key the site used before #12. There is still exactly one tracker tag. The queue stub before it stays: the production tracker reads the same `_q` queue. Events from 4 Nov until this deploy stay in staging and are not copied over.

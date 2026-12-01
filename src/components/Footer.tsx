@@ -16,7 +16,7 @@ function Column({
   if (links.length === 0) return null;
   return (
     <div className={`min-w-0 ${className}`}>
-      <h2 className="eyebrow text-ink mb-4">{title}</h2>
+      <p className="eyebrow text-ink mb-4">{title}</p>
       <ul className="flex flex-col gap-2.5 text-sm text-muted">
         {links.map((l) => (
           <li key={l.href} className="min-w-0">

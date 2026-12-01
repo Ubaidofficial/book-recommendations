@@ -17,7 +17,7 @@ export async function ReadNext({ bookTitle, books }: { bookTitle: string; books:
     <section className="mb-16" aria-labelledby="read-next">
       <BookSectionHeading
         id="read-next"
-        title="Read next"
+        title={`What to read after ${bookTitle}`}
         dek={`Books most often recommended by the same people who recommend ${bookTitle}.`}
       />
       <ul data-reveal-stagger className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-8">

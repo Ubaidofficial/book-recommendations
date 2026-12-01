@@ -485,7 +485,7 @@ export default async function PersonDetailPage({ params }: Props) {
       {/* On the shelf — the person's most-recommended picks as spines. */}
       {spines.length >= 3 && (
         <section className="mb-14 scroll-mt-20" aria-labelledby="shelf-h">
-          <h2 data-reveal id="shelf-h" className="type-h2 text-ink mb-1.5">On the shelf</h2>
+          <h2 data-reveal id="shelf-h" className="type-h2 text-ink mb-1.5">{`Top picks from ${person.name}’s reading list`}</h2>
           <p data-reveal className="text-sm text-muted max-w-2xl mb-5">
             {spines.length === shelf.length
               ? `All ${shelf.length} of ${firstName}’s picks. Choose a book to take it off the shelf.`

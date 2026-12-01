@@ -9,14 +9,14 @@ const MIN_CLASSIFIED = 3;
  * (see lib/roles.ts). Counts are people, not recommendations. Recommenders
  * with no role on file are counted honestly underneath rather than guessed.
  */
-export function ProfessionBars({ roles }: { roles: RoleBreakdown | null }) {
+export function ProfessionBars({ bookTitle, roles }: { bookTitle: string; roles: RoleBreakdown | null }) {
   if (!roles || roles.classified < MIN_CLASSIFIED) return null;
   const max = Math.max(...roles.buckets.map((b) => b.count), 1);
   return (
     <section className="mb-12" aria-labelledby="by-profession">
       <BookSectionHeading
         id="by-profession"
-        title="Who recommends it, by profession"
+        title={`Who recommends ${bookTitle}, by profession`}
         dek={`By what they do, for the ${roles.withRole.toLocaleString()} recommender${roles.withRole === 1 ? "" : "s"} whose role we have on file.`}
       />
       <ul className="grid gap-3 max-w-2xl">
