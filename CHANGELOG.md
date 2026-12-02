@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-02 — Semantic SEO phase 2: entity names, publication years, book-to-series links
+
+- **List structured data names the list the way the page does.** ItemList, CollectionPage and the breadcrumb said `"name": "Classic"` while the H1 said "Best Classic Books"; `itemListJsonLd` now takes the display title (`displayListTitleFull`).
+- **Verified first-publication year on Book nodes.** `bookJsonLd` and every Book inside a list or series ItemList now carry `datePublished` (ISO year) when `books.first_published_year` is set (Open Library's original-work year). Nothing is emitted for books without a verified year (e.g. 44 of 55 books on best-classic-books carry one).
+- **Book pages link to their series page.** The book page looked up its series through `book.series_slug`, a field the books table does not have, so no book page ever linked to its "<name> books in order" page. New `getPublishedSeriesForBook` reads `book_series` (published `-books-in-order` series only, smallest first, at most 2) and the page shows "<Title> is one of the N <Name> books we track. See every <Name> book in order." No "book N of M" claim: book_series has no verified positions.
+- **Series quick list: nofollow on links to unpublished book pages**, the same rule `BookCard` already applies (`bookLinkRel`). The quick list added in #39 linked plainly to noindex book pages (3 of 4 on andy-weir-books-in-order), sending crawlers to pages we do not want indexed.
+Checked on a local production build against live data (/books/the-martian-andy-weir, /lists/best-classic-books, /series/andy-weir-books-in-order).
+
 ## 2026-12-01 — Semantic SEO phase 1: heading hierarchy and entity-named headings
 
 Template-level fixes from a semantic-SEO review of one indexed page per type (list, series, person, book):
