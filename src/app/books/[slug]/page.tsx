@@ -11,6 +11,7 @@ import {
   getSimilarBooksByLists,
   getPersonIdBySlug,
   getSeriesIdBySlug,
+  getPublishedSeriesForBookCached,
   type Book,
   type BookRecommenderSummary,
 } from "@/lib/data";
@@ -20,6 +21,7 @@ import { detailRobotsDirective } from "@/lib/indexing";
 import { isBookPageThin } from "@/lib/thinPages";
 import { bookJsonLd, faqPageJsonLd } from "@/lib/jsonld";
 import { displayTitle, displayListTitle, listKindFromSlug, displayBookTitle } from "@/lib/display";
+import { seriesBaseName } from "@/lib/seriesOrder";
 import {
   isValidHttpUrl,
   isValidRating,
@@ -152,9 +154,10 @@ export default async function BookDetailPage({ params }: Props) {
   // affiliate tag is appended. Render-time only — DB is not modified.
   const normalizedAmazonUrl = amazonCtaUrl(book);
 
-  const [personId, seriesId] = await Promise.all([
+  const [personId, seriesId, seriesLinks] = await Promise.all([
     book.author_slug ? getPersonIdBySlug(book.author_slug) : Promise.resolve(null),
     book.series_slug ? getSeriesIdBySlug(book.series_slug) : Promise.resolve(null),
+    getPublishedSeriesForBookCached(book.id),
   ]);
 
   let authorBooks: Awaited<ReturnType<typeof getBooksByAuthor>> = [];
@@ -758,6 +761,28 @@ export default async function BookDetailPage({ params }: Props) {
           <section className="mb-16 max-w-3xl" aria-labelledby="about-book">
             <h2 id="about-book" className="type-h3 text-ink mb-3">{`About ${bookTitle}`}</h2>
             <p className="prose-body text-muted-strong">{descriptionText}</p>
+          </section>
+        )}
+
+        {/* The published "<name> books in order" page(s) this book is on. Only a link and the count
+            we track: book_series has no verified positions, so no "book N of M" claim here. */}
+        {seriesLinks.length > 0 && (
+          <section className="mb-16 max-w-3xl" aria-labelledby="book-series">
+            <h2 id="book-series" className="type-h3 text-ink mb-3">{`${bookTitle} and its series`}</h2>
+            <ul className="space-y-2 text-sm text-muted-strong">
+              {seriesLinks.map((s) => {
+                const base = seriesBaseName(s.title);
+                return (
+                  <li key={s.slug}>
+                    {bookTitle} is one of the {s.bookCount > 0 ? `${s.bookCount.toLocaleString()} ` : ""}{base} books we track.{" "}
+                    <Link href={`/series/${s.slug}`} className="text-accent hover:underline font-medium">
+                      See every {base} book in order
+                    </Link>
+                    .
+                  </li>
+                );
+              })}
+            </ul>
           </section>
         )}
 

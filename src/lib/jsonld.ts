@@ -52,6 +52,15 @@ export function webPageNode({
  * happen to share a name — and the author resolves to their profile node when
  * they have one here.
  */
+/**
+ * The work's first-publication year as an ISO 8601 year ("1997"), only when the row carries a verified one
+ * (books.first_published_year, from Open Library's record for the original work). Never an edition date.
+ */
+function verifiedPublicationYear(book: Book): string | undefined {
+  const y = book.first_published_year;
+  return typeof y === "number" && y > 0 && y <= new Date().getFullYear() ? String(y) : undefined;
+}
+
 function bookListItem(book: Book): Record<string, unknown> {
   const bookUrl = `${BASE_URL}/books/${book.slug}`;
   const item: Record<string, unknown> = {
@@ -69,6 +78,8 @@ function bookListItem(book: Book): Record<string, unknown> {
   if (isValidHttpUrl(book.cover_image_url)) item.image = book.cover_image_url;
   const genre = genreForBook(book.slug);
   if (genre) item.genre = genre;
+  const published = verifiedPublicationYear(book);
+  if (published) item.datePublished = published;
   return item;
 }
 
@@ -116,6 +127,8 @@ export function bookJsonLd(book: Book | null, slug?: string): Record<string, unk
   if (book.page_count && book.page_count > 0) {
     mainEntity.numberOfPages = book.page_count;
   }
+  const published = verifiedPublicationYear(book);
+  if (published) mainEntity.datePublished = published;
   if (isDisplayableBookDescription(book.description)) {
     mainEntity.description = book.description.trim();
   }
@@ -209,16 +222,19 @@ export function personJsonLd(person: Person | null): Record<string, unknown>[] {
 
 export function itemListJsonLd(
   list: BookList | null,
-  books: Book[] | null
+  books: Book[] | null,
+  displayName?: string
 ): Record<string, unknown>[] {
   if (!list || !books) return [];
   const listUrl = `${BASE_URL}/lists/${list.slug}`;
+  // The page's H1 ("Best Classic Books"), not the stored subject ("Classic"): one name for one entity.
+  const name = displayName || list.title;
 
   const mainEntity: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "ItemList",
     "@id": `${listUrl}#list`,
-    name: list.title,
+    name,
     description: list.description || undefined,
     url: listUrl,
     numberOfItems: books.length,
@@ -235,14 +251,14 @@ export function itemListJsonLd(
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: BASE_URL },
       { "@type": "ListItem", position: 2, name: "Reading Lists", item: `${BASE_URL}/lists` },
-      { "@type": "ListItem", position: 3, name: list.title, item: listUrl },
+      { "@type": "ListItem", position: 3, name, item: listUrl },
     ],
   };
 
   return [
     mainEntity,
     breadcrumbs,
-    webPageNode({ url: listUrl, name: list.title, type: "CollectionPage", row: list, mainEntityId: `${listUrl}#list` }),
+    webPageNode({ url: listUrl, name, type: "CollectionPage", row: list, mainEntityId: `${listUrl}#list` }),
   ];
 }
 

@@ -10,6 +10,7 @@ import { BookCard, Breadcrumbs, EmptyState, LastUpdated } from "@/components";
 import { RelatedSeriesCards } from "@/components/RelatedCards";
 import { SeriesCoverFan } from "@/components/SeriesCoverFan";
 import { isDisplayableCover } from "@/lib/siteNav";
+import { getIndexableBookSlugs, bookLinkRel } from "@/lib/indexableBooks";
 
 // ISR, matching books/[slug] and people/[slug] — this page reads only
 // `params`, never searchParams/cookies/headers, so it's eligible for the
@@ -110,7 +111,10 @@ export default async function SeriesDetailPage({ params }: Props) {
   const hasDescription = series.description && series.description.length > 0;
   const hasRelated = related.length > 0;
   const faq = seriesFaq(base, order, orderedBooks, total);
-  const connections = await getSeriesConnectionsCached(series.id, orderedBooks.map((b) => b.id));
+  const [connections, indexableBooks] = await Promise.all([
+    getSeriesConnectionsCached(series.id, orderedBooks.map((b) => b.id)),
+    getIndexableBookSlugs(),
+  ]);
   const timeline = order === "none" ? null : seriesTimeline(orderedBooks);
   // Only books that hold a verified place in the order: a year (publication) or a position.
   const quickList =
@@ -243,7 +247,7 @@ export default async function SeriesDetailPage({ params }: Props) {
                         {order === "position" ? `#${b.series_position}` : `${i + 1}.`}
                       </span>
                       <span>
-                        <Link href={`/books/${b.slug}`} className="text-ink hover:text-accent underline-offset-2 hover:underline">
+                        <Link href={`/books/${b.slug}`} rel={bookLinkRel(indexableBooks, b.slug)} className="text-ink hover:text-accent underline-offset-2 hover:underline">
                           {b.title}
                         </Link>
                         {b.first_published_year ? ` (${b.first_published_year})` : ""}

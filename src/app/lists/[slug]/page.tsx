@@ -329,7 +329,7 @@ export default async function ListDetailPage({ params }: Props) {
   // Calculate sum of recommendations across pre-fetched books efficiently
   const totalRecs = books.reduce((sum, b) => sum + (b.recommendation_count || 0), 0);
 
-  const jsonld = itemListJsonLd(list, sortedBooks);
+  const jsonld = itemListJsonLd(list, sortedBooks, displayListTitleFull(list.title, list.slug));
   // For "Books recommended by <person>" lists: the person's portrait (cached, fail-soft; {} on any error).
   const listPerson = (await getListVisuals([list.slug]))[list.slug]?.person ?? null;
   const displayName = displayListTitle(list.title, list.slug);

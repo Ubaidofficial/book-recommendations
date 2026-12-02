@@ -2718,6 +2718,48 @@ export async function getRecommendersForBooks(
   }
 }
 
+/** A published "<name> books in order" page that includes a given book. */
+export interface BookSeriesLink {
+  slug: string;
+  title: string;
+  bookCount: number;
+}
+
+/**
+ * The published series pages a book appears on. Book pages used to find their series through
+ * `book.series_slug`, a field the books table does not have, so no book page ever linked to its
+ * series. This reads book_series directly. Smallest series first: a book in both "Harry Potter"
+ * and "J.K. Rowling" links the more specific page first.
+ */
+export async function getPublishedSeriesForBook(bookId: string, limit = 2): Promise<BookSeriesLink[]> {
+  if (!bookId) return [];
+  try {
+    const { data, error } = await getSupabase()
+      .from("book_series")
+      .select("series(slug, title, book_count, index_status)")
+      .eq("book_id", bookId)
+      .limit(50);
+    if (error) { logQueryError("getPublishedSeriesForBook", error); return []; }
+    type Row = { series: { slug: string | null; title: string | null; book_count: number | null; index_status: string | null } | null };
+    const out: BookSeriesLink[] = [];
+    for (const r of (data || []) as unknown as Row[]) {
+      const s = r.series;
+      if (!s || !s.slug || !s.title || s.index_status !== "published" || !s.slug.endsWith("-books-in-order")) continue;
+      out.push({ slug: s.slug, title: s.title, bookCount: s.book_count || 0 });
+    }
+    return out.sort((a, b) => a.bookCount - b.bookCount || a.slug.localeCompare(b.slug)).slice(0, limit);
+  } catch (e) {
+    logQueryError("getPublishedSeriesForBook", e);
+    return [];
+  }
+}
+
+export const getPublishedSeriesForBookCached = (bookId: string) =>
+  cachedRead(() => getPublishedSeriesForBook(bookId), ["published-series-for-book", bookId], {
+    revalidate: 900,
+    tags: ["series", "books"],
+  })();
+
 /** A published list that holds some of a series' books, and how many. */
 export interface SeriesListLink {
   slug: string;
