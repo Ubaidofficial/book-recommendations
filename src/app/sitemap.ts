@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { unstable_cache } from "next/cache";
 import { BASE_URL, INDEXABLE_STATUSES } from "@/lib/seo";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getThinDetailSlugs } from "@/lib/thinPages";
 import { getIndexableComparePairs, comparePath } from "@/lib/personInsights";
 
@@ -64,6 +64,88 @@ async function getIndexableEntries(table: string, strict = false): Promise<Index
   }
 }
 
+/**
+ * Published series with no book on any indexable list. Left out of the sitemap (their pages keep their
+ * robots directive). On 2026-12-03, 43 of 73 published series were like this: mostly author
+ * bibliographies (Enid Blyton, Barbara Cartland...) with no book on a list and none recommended by a
+ * published person, so no page Google indexes links to them by topic, and Google had left them
+ * unindexed since August. Keeping them out of the sitemap concentrates crawling on the series that
+ * list pages now link to ("Book series on this list"). A series rejoins as soon as one of its books
+ * is on an indexable list. Fails open: any read error returns an empty set, which drops nothing.
+ */
+async function getUnlistedSeriesSlugs(sb: SupabaseClient): Promise<Set<string>> {
+  try {
+    const [{ data: series, error: sErr }, { data: lists, error: lErr }] = await Promise.all([
+      sb.from("series").select("id, slug").in("index_status", INDEXABLE_STATUSES).limit(2000),
+      sb.from("lists").select("id").in("index_status", INDEXABLE_STATUSES).limit(2000),
+    ]);
+    if (sErr || lErr || !series?.length || !lists?.length) return new Set();
+    const slugById = new Map(series.map((s) => [s.id as string, s.slug as string]));
+    const listIds = lists.map((l) => l.id as string);
+
+    // Every book of every published series (a few thousand rows), paged in a stable order.
+    const seriesOfBook = new Map<string, string[]>();
+    const seriesIds = [...slugById.keys()];
+    for (let i = 0; i < seriesIds.length; i += 40) {
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await sb
+          .from("book_series")
+          .select("book_id, series_id")
+          .in("series_id", seriesIds.slice(i, i + 40))
+          .order("book_id")
+          .order("series_id")
+          .range(offset, offset + 999);
+        if (error) return new Set();
+        for (const r of data || []) {
+          const arr = seriesOfBook.get(r.book_id as string) ?? [];
+          arr.push(r.series_id as string);
+          seriesOfBook.set(r.book_id as string, arr);
+        }
+        if (!data || data.length < 1000) break;
+      }
+    }
+
+    // Which of those books sit on an indexable list.
+    const bookIds = [...seriesOfBook.keys()];
+    const listed = new Set<string>();
+    const CHUNK = 80;
+    const chunks: string[][] = [];
+    for (let i = 0; i < bookIds.length; i += CHUNK) chunks.push(bookIds.slice(i, i + CHUNK));
+    // Paged in a stable order: the API caps each response (1,000 rows), and a silently truncated
+    // page would wrongly drop a series.
+    const listedBooksIn = async (chunk: string[]): Promise<string[] | null> => {
+      const out: string[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await sb
+          .from("book_lists")
+          .select("book_id")
+          .in("book_id", chunk)
+          .in("list_id", listIds)
+          .order("book_id")
+          .order("list_id")
+          .range(offset, offset + 999);
+        if (error) return null;
+        for (const r of data || []) out.push(r.book_id as string);
+        if (!data || data.length < 1000) return out;
+      }
+    };
+    for (let i = 0; i < chunks.length; i += 6) {
+      const results = await Promise.all(chunks.slice(i, i + 6).map(listedBooksIn));
+      for (const rows of results) {
+        if (!rows) return new Set();
+        for (const bookId of rows) for (const sid of seriesOfBook.get(bookId) ?? []) listed.add(sid);
+      }
+    }
+
+    const unlisted = new Set<string>();
+    for (const [id, slug] of slugById) if (!listed.has(id)) unlisted.add(slug);
+    // Sanity floor: if nothing at all came back as listed, the reads were wrong, not the data.
+    return listed.size === 0 ? new Set() : unlisted;
+  } catch {
+    return new Set();
+  }
+}
+
 /** Newest row in a collection — the honest `lastmod` for its hub page. */
 function newestOf(entries: IndexableEntry[]): Date | undefined {
   let newest: Date | undefined;
@@ -76,16 +158,17 @@ function newestOf(entries: IndexableEntry[]): Date | undefined {
 
 async function buildSitemap(strict: boolean): Promise<MetadataRoute.Sitemap> {
   // One round-trip per table instead of four in series.
-  const [allPeople, lists, allBooks, series, thin] = await Promise.all([
+  const [allPeople, lists, allBooks, allSeries, thin, unlistedSeries] = await Promise.all([
     getIndexableEntries("people", strict),
     getIndexableEntries("lists", strict),
     getIndexableEntries("books", strict),
     getIndexableEntries("series", strict),
     getThinDetailSlugs(createClient(SUPABASE_URL, SUPABASE_ANON_KEY)),
+    getUnlistedSeriesSlugs(createClient(SUPABASE_URL, SUPABASE_ANON_KEY)),
   ]);
   // Every table has published rows. An empty one means the read went wrong, and a
   // sitemap built from it must not be cached (the caller falls back to an uncached build).
-  if (strict && (!allPeople.length || !lists.length || !allBooks.length || !series.length)) {
+  if (strict && (!allPeople.length || !lists.length || !allBooks.length || !allSeries.length)) {
     throw new Error("sitemap: a table came back empty; refusing to cache a degraded sitemap");
   }
   // Thin-page floor (src/lib/indexing.ts): published person/book pages with
@@ -93,6 +176,8 @@ async function buildSitemap(strict: boolean): Promise<MetadataRoute.Sitemap> {
   // A failed check returns empty sets, which removes nothing.
   const people = allPeople.filter((e) => !thin.people.has(e.slug));
   const books = allBooks.filter((e) => !thin.books.has(e.slug));
+  // Series with no book on an indexable list (see getUnlistedSeriesSlugs).
+  const series = allSeries.filter((e) => !unlistedSeries.has(e.slug));
 
   const entriesFor = (
     prefix: string,

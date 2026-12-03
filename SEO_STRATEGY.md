@@ -72,6 +72,15 @@ it spends crawl on pages we do not want indexed.
   40-50 s cold. It is now cached for an hour (stale copy served while a fresh one
   builds). A failed or empty read is never cached; the route then falls back to
   the uncached build.
+- **Series with no listed book (2026-12-03).** A published series stays in the
+  sitemap only if at least one of its books is on an indexable list
+  (`getUnlistedSeriesSlugs` in `src/app/sitemap.ts`). The page itself keeps its
+  robots directive; only the sitemap entry goes. On 2026-12-03 this dropped 40 of
+  73 series, mostly author bibliographies (Enid Blyton, Barbara Cartland...)
+  that no indexed page links to by topic and that Google had left unindexed
+  since August. A series rejoins on its own once a list picks up one of its
+  books, and list pages then link it ("Book series on this list"). Fails open:
+  a read error drops nothing.
 
 ## /compare pages (2026-11-25)
 
