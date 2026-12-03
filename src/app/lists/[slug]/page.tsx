@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { getListBySlugCached, getBooksForListCached, getBooksForListByRecommendationsCached, getRelatedListsCached, getRecommendersForBooksCached, getRecommenderRefsForBooksCached } from "@/lib/data";
+import { getListBySlugCached, getBooksForListCached, getBooksForListByRecommendationsCached, getRelatedListsCached, getRecommendersForBooksCached, getRecommenderRefsForBooksCached, getPublishedSeriesForBooksCached } from "@/lib/data";
 import { pageMetadata, robotsDirective, contentDates, listPageTitle, withUpdatedYear } from "@/lib/seo";
 import { displayBookTitle, displayListTitle, displayListTitleFull, listKindFromSlug, listKindLabel } from "@/lib/display";
 import { isProbablyValidBookTitle, repairNumericTitle, isValidHttpUrl, isValidRating, formatRating, amazonCtaUrl,
@@ -11,6 +11,7 @@ import { itemListJsonLd } from "@/lib/jsonld";
 import { getIndexableBookSlugs, bookLinkRel } from "@/lib/indexableBooks";
 import { isDisplayableCover } from "@/lib/siteNav";
 import { getListVisuals } from "@/lib/collectionVisuals";
+import { seriesBaseName } from "@/lib/seriesOrder";
 import { getRedditMentions, redditHeadline, redditLabel, REDDIT_AS_OF_LABEL, REDDIT_SOURCE_NAME, REDDIT_SOURCE_URL } from "@/lib/reddit";
 import { CoverMarquee } from "@/components/CoverMarquee";
 import { AmazonCoverLink, Avatar, Breadcrumbs, SafeImage, EmptyState, LastUpdated } from "@/components";
@@ -298,7 +299,11 @@ export default async function ListDetailPage({ params }: Props) {
   // In-memory sort parameters
   // Who actually recommended the books on this page. Fetched after `books`
   // because it is scoped to what the page shows, not the whole list.
-  const listRecommenders = await getRecommendersForBooksCached(books.map((b) => b.id), 12);
+  // and the published series pages those same books belong to ("Book series on this list").
+  const [listRecommenders, listSeries] = await Promise.all([
+    getRecommendersForBooksCached(books.map((b) => b.id), 12),
+    getPublishedSeriesForBooksCached(books.map((b) => b.id), 8),
+  ]);
   // Reddit Reads: how many Reddit users link each book (a user count, never votes; data to March 2023).
   const redditMentions = await getRedditMentions(`list:${list.slug}`, books.map((b) => b.id));
   const redditByBook = new Map<string, { users: number; subreddit: string }>();
@@ -905,6 +910,38 @@ export default async function ListDetailPage({ params }: Props) {
               description: rl.description,
             }))}
           />
+        </section>
+      )}
+
+      {/*
+        Series the books on this list belong to. List pages are the most-indexed section of the site
+        and no list linked a series page before, so series pages were only reachable from each other,
+        the /series index, the home page and book pages. Only published (indexable) series are shown.
+      */}
+      {listSeries.length > 0 && (
+        <section className="mb-14" aria-labelledby="list-series">
+          <h2 id="list-series" className="type-h3 text-ink mb-1">Book series on this list</h2>
+          <p className="text-sm text-muted mb-5">
+            Some of these {topic.toLowerCase()} belong to a series. Each series page lists every book in reading order.
+          </p>
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {listSeries.map((s) => (
+              <li key={s.slug}>
+                <Link
+                  href={`/series/${s.slug}`}
+                  className="group block rounded-xl border border-border bg-surface p-3 hover:border-accent/30 transition-colors"
+                >
+                  <span className="block text-sm font-semibold text-ink group-hover:text-accent transition-colors">
+                    {seriesBaseName(s.title)} books in order
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {s.matched === 1 ? "1 book" : `${s.matched} books`} on this list
+                    {s.bookCount > 0 ? ` · ${s.bookCount} in the series` : ""}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
