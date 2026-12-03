@@ -2760,6 +2760,70 @@ export const getPublishedSeriesForBookCached = (bookId: string) =>
     tags: ["series", "books"],
   })();
 
+/** A published series page that holds some of a given set of books, and how many of them. */
+export interface SeriesForBooksLink extends BookSeriesLink {
+  matched: number;
+}
+
+/**
+ * The published series pages that hold some of the given books (the books a list page shows), most
+ * matched first, then the smaller (more specific) series. List pages are the site's most-indexed
+ * section, and until this no list linked a series page: series were reachable only from other series
+ * pages, the /series index, the home page and book pages. Same indexable predicate as the sitemap,
+ * so nothing links to a noindex page.
+ */
+export async function getPublishedSeriesForBooks(bookIds: string[], limit = 8): Promise<SeriesForBooksLink[]> {
+  const ids = [...new Set((bookIds || []).filter(Boolean))];
+  if (ids.length === 0) return [];
+  try {
+    const supa = getSupabase();
+    type Row = {
+      book_id: string;
+      series: { slug: string | null; title: string | null; book_count: number | null; index_status: string | null } | null;
+    };
+    const bySlug = new Map<string, { link: BookSeriesLink; books: Set<string> }>();
+    const chunkSize = 100;
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const { data, error } = await supa
+        .from("book_series")
+        .select("book_id, series(slug, title, book_count, index_status)")
+        .in("book_id", ids.slice(i, i + chunkSize))
+        .limit(5000);
+      if (error) { logQueryError("getPublishedSeriesForBooks", error); return []; }
+      for (const r of (data || []) as unknown as Row[]) {
+        const s = r.series;
+        if (!s || !s.slug || !s.title || !BOOK_INDEXABLE_STATUSES.includes(s.index_status || "")) continue;
+        let entry = bySlug.get(s.slug);
+        if (!entry) {
+          entry = { link: { slug: s.slug, title: s.title, bookCount: s.book_count || 0 }, books: new Set() };
+          bySlug.set(s.slug, entry);
+        }
+        entry.books.add(r.book_id);
+      }
+    }
+    return [...bySlug.values()]
+      .map(({ link, books }) => ({ ...link, matched: books.size }))
+      .sort((a, b) => b.matched - a.matched || a.bookCount - b.bookCount || a.slug.localeCompare(b.slug))
+      .slice(0, limit);
+  } catch (e) {
+    logQueryError("getPublishedSeriesForBooks", e);
+    return [];
+  }
+}
+
+/** Cached per exact set of books: the key hashes every id, not a prefix, so two lists never share an entry. */
+export const getPublishedSeriesForBooksCached = (bookIds: string[], limit = 8) => {
+  const ids = [...new Set((bookIds || []).filter(Boolean))].sort();
+  let h = 5381;
+  const joined = ids.join(",");
+  for (let i = 0; i < joined.length; i++) h = ((h * 33) ^ joined.charCodeAt(i)) >>> 0;
+  return cachedRead(
+    () => getPublishedSeriesForBooks(ids, limit),
+    ["published-series-for-books", String(limit), String(ids.length), h.toString(36)],
+    { revalidate: 900, tags: ["series", "books", "lists"] },
+  )();
+};
+
 /** A published list that holds some of a series' books, and how many. */
 export interface SeriesListLink {
   slug: string;
