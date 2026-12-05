@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getListBySlugCached, getBooksForListCached, getBooksForListByRecommendationsCached, getRelatedListsCached, getRecommendersForBooksCached, getRecommenderRefsForBooksCached, getPublishedSeriesForBooksCached } from "@/lib/data";
-import { pageMetadata, robotsDirective, contentDates, listPageTitle, withUpdatedYear } from "@/lib/seo";
+import { pageMetadata, robotsDirective, contentDates, listPageTitle, withUpdatedYear, NOINDEX_DETAIL } from "@/lib/seo";
 import { displayBookTitle, displayListTitle, displayListTitleFull, listKindFromSlug, listKindLabel } from "@/lib/display";
 import { isProbablyValidBookTitle, repairNumericTitle, isValidHttpUrl, isValidRating, formatRating, amazonCtaUrl,
   coverAltText, hasQuestionMarkMojibake,
@@ -75,7 +75,7 @@ const LIST_META_OVERRIDES: Record<string, { title: string; description: string }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const list = await getListBySlugCached(slug);
-  if (!list) return { robots: "noindex, follow" };
+  if (!list) return { robots: NOINDEX_DETAIL };
   const displayName = displayListTitle(list.title, list.slug);
   // The title tag carries the phrase people actually search ("Best Philosophy
   // Books"), not the bare subject; displayName stays short for prose.

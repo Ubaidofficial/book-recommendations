@@ -1,7 +1,7 @@
 # BookRecs: indexing-gated daily publish (replaces "Daily publish (max 2 pages)")
 
 Live task since 2026-11-23: `trig_01BWSEPysnwsJsKTquZj7Wc2`, 11:05 UTC daily (the earlier copy `trig_01CW3Xi1RWKBuAj3WMDVya7y` is disabled).
-Steps run in the order A, B, E, C (D on cap-0 days).
+Steps run in the order A, B, E, C, F (D on cap-0 days; F every day).
 
 Decided by the owner on 2026-11-15: take unindexed pages out, then publish 1-2 pages a day ONLY while Google indexing is improving, stop
 the day it does not, and learn from Search Console (SEOConsole MCP) and OpenSEO (OpenSEO_Selfhost MCP) every day.
@@ -23,7 +23,11 @@ State lives in `public.seo_publish_log` (one row per day, migration 010). Remove
      previous row;
    * `flat` = anything else.
    The inspected set is a rotating sample, so use net events as the tie-breaker and never act on a one-URL swing.
-4. Gate: **improved -> cap 2; traffic_up -> cap 1; flat or declined -> cap 0 (publish nothing today).** Never above 2. The cap resets daily.
+4. Gate: **improved -> cap 6; traffic_up -> cap 1; flat or declined -> cap 0 (publish nothing today).** Never above 6. The cap resets daily.
+   Cap 6 on `improved` days set by the owner on 2026-12-05 (was 2). Why: every list published 12-02..12-04 and requested in Search Console
+   was indexed within hours, so the limit was the publish rate, not Google. The cap is a ceiling, not a target: publish fewer when fewer
+   candidates pass step B and the step-E gate. Publish in batches of up to 3 and run step E on each batch before the next; the first failing
+   page stops publishing for the day (step E).
    Why `traffic_up`: from 11-24 to 11-28 the sampled indexed count sat at 135 while 7-day clicks rose 31 -> 56 and impressions
    5,908 -> 9,796; the sample moves too slowly to show that, so the gate froze publishing while search performance grew. A day that
    qualifies only on traffic publishes at most one page and still goes through every step-B check and the step-E gate.
@@ -37,6 +41,7 @@ Choose the page by evidence, not by queue order:
 * SEOConsole `get_top_queries` / `get_opportunities`: prefer topics Google already shows the site for.
 * Learned preference: the section (lists vs series) with the higher indexed share in `learnings` of the last 7 rows.
 Candidates and guards are the existing ones: lists from the reviewed queue below, guarded statement unchanged; series only `publish_ready`.
+On a cap-6 day aim for a mix (for example 4 lists + 2 series) and never two lists from one duplicate cluster on the same day.
 
 **E. OPTIMIZATION GATE (added 2026-11-23; every page published today, before IndexNow and log_change)**
 Run `python3 -I scripts/qa/seo_audit.py` (whole sitemap, about 3 minutes, read-only) and read each new page's row in
@@ -65,10 +70,20 @@ page with the most impressions and zero clicks (as of 2026-11-15: /lists/best-cr
 title/description change for the owner; (c) IndexNow (OpenSEO `submit_indexnow_urls` and SEOConsole `submit_indexnow`) for the newest published pages.
 Never publish, never raise the cap, never loosen a guard.
 
+**F. REQUEST-INDEXING LIST (every day, added 2026-12-05; the owner presses the button)**
+Google has no API for "Request indexing" on ordinary pages, so the run prepares the list and the owner clicks it in Search Console.
+Load `mcp__SEOConsole__build_request_indexing_queue` and `mcp__SEOConsole__get_request_indexing_queue`. Build the queue, then list about 10
+URLs in this order: (1) pages published today; (2) sitemap lists, then series, not yet indexed (including pages Google still holds with an old
+noindex copy); (3) other sitemap pages not yet indexed. Skip anything requested in the last 7 days (the queue shows the last 14 days) and anything
+in `fixFirst` (report it instead). For each URL give the Search Console link from the queue, or from `mcp__SEOConsole__inspect_url`
+(`openInSearchConsole`); never build the link by hand.
+Put the list at the end of the report under "Request indexing today". Never call `mark_indexing_requested` from the run: the owner confirms
+in chat which ones they pressed, and only then are they recorded.
+
 ## Hard rules
 Never publish people, books or compare pages. Never set `publish_ready`. Never remove a guard from a statement. Never delete rows. If SEOConsole
 or Supabase tools are unavailable, publish nothing and say which. Report: decision, numbers vs yesterday, what (if anything) was published and why
-that page, what was learned.
+that page, what was learned, and the step-F request-indexing list.
 
 ## Guarded statements (never remove a guard)
 
@@ -83,10 +98,15 @@ returning l.slug;
 Series (only vetted `publish_ready` rows; never set `publish_ready` yourself):
 ```sql
 update series s set index_status='published', published_at=now(), updated_at=now()
-where s.id in (select id from series where publish_ready = true and index_status = 'draft' and slug like '%-books-in-order'
-               order by publish_priority asc nulls last limit 1)
+where s.id in (select x.id from series x where x.publish_ready = true and x.index_status = 'draft' and x.slug like '%-books-in-order'
+                 and exists (select 1 from book_series bs join book_lists bl on bl.book_id = bs.book_id join lists l on l.id = bl.list_id
+                             where bs.series_id = x.id and l.index_status in ('published','approved','indexed','index'))
+               order by x.publish_priority asc nulls last limit 1)
 returning s.slug, s.publish_priority;
 ```
+The `exists` condition (added 2026-12-05) matches the sitemap rule from #54 (`getUnlistedSeriesSlugs`): a series with no book on an
+indexable list is left out of the sitemap, so it would fail step E. Without it, david-baldacci-books-in-order (priority 6, no listed book)
+sat at the head of the queue.
 BEFORE every publish (learned 2026-11-16, best-leadership-books was published by mistake and reverted): grep the slug in `next.config.js`
 (`source: "/lists/<slug>"` = a redirect, never publish it) and `curl -sI https://bookmentions.net/lists/<slug>` must return 200, not 308. The
 guarded statement cannot see redirects. Also `seo_publish_log.day` is the primary key: use `ON CONFLICT (day) DO UPDATE`.

@@ -14,8 +14,21 @@ export function isIndexable(row: { index_status?: string } | null | undefined): 
   return INDEXABLE_STATUS_SET.has((row?.index_status || "").toLowerCase());
 }
 
+/**
+ * robots value for a detail page (book, person, list, series, compare) that must not be indexed.
+ *
+ * nofollow as well as noindex (since 2026-12-05): ~98,000 book pages, ~2,300 people, ~1,100 lists and
+ * ~3,500 series are not published, and each one linked onward with "follow". Google kept discovering
+ * them through each other: Search Console listed ~46,000 URLs "Excluded by 'noindex' tag", most
+ * /books/ pages, still recrawled in December, while published pages waited to be crawled. A noindex
+ * page now also asks crawlers not to follow its links, so discovery runs through the sitemap and the
+ * published pages. Published pages are unaffected ("index, follow"), and a page that is published
+ * later switches on the next cache refresh. Hub pages with query parameters keep "noindex, follow".
+ */
+export const NOINDEX_DETAIL = "noindex, nofollow";
+
 export function robotsDirective(row: { index_status?: string } | null | undefined): string {
-  return isIndexable(row) ? "index, follow" : "noindex, follow";
+  return isIndexable(row) ? "index, follow" : NOINDEX_DETAIL;
 }
 
 export const SITE_NAME = "BookMentions";

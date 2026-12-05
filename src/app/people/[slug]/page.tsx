@@ -8,7 +8,7 @@ import {
   getPersonWrittenCountCached,
   getQualityPeopleCached,
 } from "@/lib/data";
-import { pageMetadata, contentDates, personPageTitle, personMetaDescription } from "@/lib/seo";
+import { pageMetadata, contentDates, personPageTitle, personMetaDescription, NOINDEX_DETAIL } from "@/lib/seo";
 import { detailRobotsDirective } from "@/lib/indexing";
 import { isPersonPageThin } from "@/lib/thinPages";
 import { personJsonLd, faqPageJsonLd } from "@/lib/jsonld";
@@ -99,7 +99,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const person = await getPersonBySlugCached(slug);
-  if (!person) return { robots: "noindex, follow" };
+  if (!person) return { robots: NOINDEX_DETAIL };
   // Title and description come from the REAL count and top picks (same cached reads the page makes).
   // The stored meta_title/meta_description hold a count frozen at write time ("310 Books Recommended
   // by Bill Gates" over a page listing 295) and are only a fallback when the reads fail.

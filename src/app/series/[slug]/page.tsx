@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import { getSeriesBySlugCached, getBooksBySeriesOrderedCached, getRelatedSeries, seriesHasPositionsCached, getSeriesConnectionsCached } from "@/lib/data";
-import { pageMetadata, robotsDirective, contentDates } from "@/lib/seo";
+import { pageMetadata, robotsDirective, contentDates, NOINDEX_DETAIL } from "@/lib/seo";
 import { displayTitle, displayListTitleFull } from "@/lib/display";
 import { seriesJsonLd, faqPageJsonLd } from "@/lib/jsonld";
 import { orderSeriesBooks, seriesBaseName, seriesFaq, seriesPageTitle, seriesMetaTitle, seriesTimeline, seriesTimelineText } from "@/lib/seriesOrder";
@@ -64,7 +64,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const series = await getSeriesBySlugCached(slug);
-  if (!series) return { robots: "noindex, follow" };
+  if (!series) return { robots: NOINDEX_DETAIL };
   const base = seriesBaseName(series.title);
   // "<author> books in order" queries are where these pages rank (and where
   // competing book sites get much of their traffic), so the title carries

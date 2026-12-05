@@ -35,9 +35,14 @@ The `robotsDirective()` function in `src/lib/seo.ts` checks `index_status`:
 
 ```ts
 export function robotsDirective(row: { index_status?: string } | null | undefined): string {
-  return isIndexable(row) ? "index, follow" : "noindex, follow";
+  return isIndexable(row) ? "index, follow" : NOINDEX_DETAIL; // "noindex, nofollow"
 }
 ```
+
+Since 2026-12-05 a noindex detail page (book, person, list, series, compare,
+and the not-found fallbacks of those routes) is `noindex, nofollow`, not
+`noindex, follow`. `/authors` and hub pages with query parameters
+(`/lists?...`, `/books?...`) keep `noindex, follow`.
 
 Each detail page's `generateMetadata()` uses this to set the `robots` meta tag.
 
@@ -68,6 +73,19 @@ it spends crawl on pages we do not want indexed.
   If the indexable set cannot be read, no link is nofollowed (fails open).
   Not covered: header/footer/search links (they point at published books) and
   the client components `PersonShelf` and `ConsensusShelf`.
+- **noindex pages no longer pass crawling on (2026-12-05).** Search Console
+  showed about 46,000 URLs "Excluded by 'noindex' tag". Most were found through
+  other noindex pages: one noindex book page links to dozens of other noindex
+  books, people and lists. With `noindex, nofollow` Google still sees the tag on
+  a page it crawls, but is told not to follow that page's links, which breaks
+  the noindex-to-noindex chains. Indexable pages are not affected: their links
+  to noindex books carry `rel="nofollow"` (above; the book page's series
+  prev/next, first-book and "alternative" links joined in this change), and
+  every indexable page is in the sitemap, so it does not depend on being found
+  through a noindex page. Expect the excluded count to fall slowly, if at all,
+  for weeks: Google keeps URLs it already knows and recrawls them rarely.
+  When a page is published its robots tag turns `index, follow` at the next
+  revalidation, as before.
 - **Sitemap.** `/sitemap.xml` is built from several full-catalogue reads and took
   40-50 s cold. It is now cached for an hour (stale copy served while a fresh one
   builds). A failed or empty read is never cached; the route then falls back to

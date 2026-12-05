@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 — noindex detail pages are nofollow too; daily publish cap 6 and a request-indexing list
+
+- **`noindex, nofollow` on every noindex detail page.** Search Console reported about 46,000 URLs "Excluded by 'noindex' tag", most reached by following links from other noindex pages (a noindex book page links to dozens of other noindex books, people and lists). New `NOINDEX_DETAIL` in `src/lib/seo.ts` is used by `robotsDirective`, `detailRobotsDirective` (thin published pages too) and the not-found fallbacks of `/books`, `/people`, `/lists`, `/series` and `/compare`. Indexable pages are unchanged (`index, follow`); `/authors` and hub pages with query parameters keep `noindex, follow`.
+- **Book page: three more links get `rel="nofollow"` when they point at a noindex book** (`bookLinkRel`): the series prev/next links, the "start with book one" link and the alternative-book link. Other book-page links already did.
+- Checked on a local production build against live data: noindex book, person, list, series and a missing book slug render `noindex, nofollow`; published book, person, list and series render `index, follow`; on /books/dune-frank-herbert 11 of 47 book links are nofollow and every one of them points at a noindex book.
+- **Daily publish routine** (`ops/scheduled-tasks/indexing-gated-publish.md`, owner's choice): `improved` days may publish up to 6 pages (was 2), in batches of up to 3 with the step-E gate after each; `traffic_up` stays 1. The guarded series statement now only picks a series with at least one book on an indexable list (the #54 sitemap rule), so a series that would fail the sitemap check no longer blocks the queue. New step F: every run lists about 10 pages for the owner to press "Request indexing" on in Search Console; the run never records requests itself.
+
 ## 2026-12-02 — Semantic SEO phase 2: entity names, publication years, book-to-series links
 
 - **List structured data names the list the way the page does.** ItemList, CollectionPage and the breadcrumb said `"name": "Classic"` while the H1 said "Best Classic Books"; `itemListJsonLd` now takes the display title (`displayListTitleFull`).

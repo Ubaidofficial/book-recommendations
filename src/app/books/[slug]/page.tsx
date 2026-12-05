@@ -16,7 +16,8 @@ import {
   type BookRecommenderSummary,
 } from "@/lib/data";
 import { getBookInsights, EMPTY_INSIGHTS, type BookInsights } from "@/lib/bookInsights";
-import { pageMetadata, bookPageTitle, contentDates } from "@/lib/seo";
+import { pageMetadata, bookPageTitle, contentDates, NOINDEX_DETAIL } from "@/lib/seo";
+import { getIndexableBookSlugs, bookLinkRel } from "@/lib/indexableBooks";
 import { detailRobotsDirective } from "@/lib/indexing";
 import { isBookPageThin } from "@/lib/thinPages";
 import { bookJsonLd, faqPageJsonLd } from "@/lib/jsonld";
@@ -103,7 +104,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const book = await getBookBySlugCached(slug);
-  if (!book) return { robots: "noindex, follow" };
+  if (!book) return { robots: NOINDEX_DETAIL };
   const title = displayBookTitle(book.title);
   const recCount = book.recommendation_count || 0;
   // Lead the snippet with who recommends the book — the answer to "who
@@ -154,10 +155,12 @@ export default async function BookDetailPage({ params }: Props) {
   // affiliate tag is appended. Render-time only — DB is not modified.
   const normalizedAmazonUrl = amazonCtaUrl(book);
 
-  const [personId, seriesId, seriesLinks] = await Promise.all([
+  const [personId, seriesId, seriesLinks, indexableBooks] = await Promise.all([
     book.author_slug ? getPersonIdBySlug(book.author_slug) : Promise.resolve(null),
     book.series_slug ? getSeriesIdBySlug(book.series_slug) : Promise.resolve(null),
     getPublishedSeriesForBookCached(book.id),
+    // Links to other book pages carry rel="nofollow" when that book is not indexable (see indexableBooks.ts).
+    getIndexableBookSlugs(),
   ]);
 
   let authorBooks: Awaited<ReturnType<typeof getBooksByAuthor>> = [];
@@ -552,7 +555,7 @@ export default async function BookDetailPage({ params }: Props) {
         </>
       );
       return isValidSlug(b.slug) ? (
-        <Link href={`/books/${b.slug}`} className={`group flex flex-col gap-0.5 ${align} hover:opacity-85 min-w-0`}>
+        <Link href={`/books/${b.slug}`} rel={bookLinkRel(indexableBooks, b.slug)} className={`group flex flex-col gap-0.5 ${align} hover:opacity-85 min-w-0`}>
           {inner}
         </Link>
       ) : (
@@ -576,6 +579,7 @@ export default async function BookDetailPage({ params }: Props) {
           {isNotFirst && firstBook && isValidSlug(firstBook.slug) && (
             <Link
               href={`/books/${firstBook.slug}`}
+              rel={bookLinkRel(indexableBooks, firstBook.slug)}
               className="text-xs font-bold text-accent hover:text-accent/80 bg-accent-light px-2 py-1 rounded"
             >
               Start series here
@@ -1079,6 +1083,7 @@ export default async function BookDetailPage({ params }: Props) {
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href={`/books/${alternativeCandidate.slug}`}
+                  rel={bookLinkRel(indexableBooks, alternativeCandidate.slug)}
                   className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent/90 shadow-sm"
                 >
                   View book details →
