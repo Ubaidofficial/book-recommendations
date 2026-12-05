@@ -14,7 +14,7 @@
  * apply exactly the same rule. Data fetching lives in thinPages.ts.
  */
 import { getProofDisplaySafety, isUsefulDescription, type PersonItem, type ProofItem } from "./dataQuality";
-import { isIndexable } from "./seo";
+import { isIndexable, NOINDEX_DETAIL } from "./seo";
 
 /** A person page needs at least this many recommended books to stand on count alone. */
 export const THIN_PERSON_MIN_BOOKS = 5;
@@ -76,5 +76,5 @@ export function detailRobotsDirective(
   row: { index_status?: string } | null | undefined,
   thin: boolean,
 ): string {
-  return isIndexable(row) && !thin ? "index, follow" : "noindex, follow";
+  return isIndexable(row) && !thin ? "index, follow" : NOINDEX_DETAIL;
 }

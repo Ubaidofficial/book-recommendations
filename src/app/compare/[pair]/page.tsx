@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getPersonBySlugCached, type Person } from "@/lib/data";
-import { pageMetadata, isIndexable, canonicalUrl } from "@/lib/seo";
+import { pageMetadata, isIndexable, canonicalUrl, NOINDEX_DETAIL } from "@/lib/seo";
 import { breadcrumbListJsonLd } from "@/lib/jsonld";
 import { isValidHttpUrl } from "@/lib/dataQuality";
 import {
@@ -110,7 +110,7 @@ function joinTitles(titles: string[]): string {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { pair } = await params;
   const resolved = await resolvePair(pair);
-  if (!resolved) return { robots: "noindex, follow" };
+  if (!resolved) return { robots: NOINDEX_DETAIL };
   const { a, b, canonical } = resolved;
   const o = await overlapFor(a, b);
   const n = o.shared.length;
@@ -127,7 +127,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     path: `/compare/${canonical}`,
-    robots: o.indexable ? "index, follow" : "noindex, follow",
+    robots: o.indexable ? "index, follow" : NOINDEX_DETAIL,
   });
 }
 
