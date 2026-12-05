@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 — Missing book pages return HTTP 404 (were a soft 404)
+
+`/books/<slug that does not exist>` answered **HTTP 200** with a noindex tag and an empty page; every other detail route (`/people`, `/lists`, `/series`, `/compare`, `/authors`) already answered 404. Cause: two `loading.tsx` files (the `/books` hub's and the book page's) wrap the book page in Suspense boundaries, so Next.js sends the skeleton with status 200 before the page runs, and the page's `notFound()` can no longer change the status.
+- New `src/app/books/[slug]/layout.tsx` looks the book up first (the same cached read the page uses, so no extra query for a real book) and calls `notFound()`, or `permanentRedirect()` for a slug merged into another book, before any HTML is sent. A read error still throws (HTTP 500, not cached), as before; it never turns a real book into a 404.
+- The `/books` hub's `page.tsx` and `loading.tsx` moved into the route group `src/app/books/(hub)/` (same URL), so the hub's skeleton no longer wraps `/books/<slug>`. The hub keeps its skeleton.
+Checked on a local production build against live data: `/books/does-not-exist-xyz` 404; atomic-habits, dune (published) and bewitching-bitters (noindex) 200 with the same robots tags as before; `/books` 200 `index, follow`, `/books?sort=new` 200 `noindex, follow`; merged slugs still 301 to the current slug.
+
 ## 2026-12-05 — noindex detail pages are nofollow too; daily publish cap 6 and a request-indexing list
 
 - **`noindex, nofollow` on every noindex detail page.** Search Console reported about 46,000 URLs "Excluded by 'noindex' tag", most reached by following links from other noindex pages (a noindex book page links to dozens of other noindex books, people and lists). New `NOINDEX_DETAIL` in `src/lib/seo.ts` is used by `robotsDirective`, `detailRobotsDirective` (thin published pages too) and the not-found fallbacks of `/books`, `/people`, `/lists`, `/series` and `/compare`. Indexable pages are unchanged (`index, follow`); `/authors` and hub pages with query parameters keep `noindex, follow`.
