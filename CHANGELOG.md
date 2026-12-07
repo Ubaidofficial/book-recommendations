@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — List titles name "Books" when the list name doesn't
+
+Four live lists had titles without the word "Books": "Best Biographies", "Best Sports Biographies", "Best Short Stories" and "Best Memoirs" (`displayListTitleFull` deliberately leaves "Books" off names that are already a kind of book, because people search "best biographies", not "best biographies books"). `listPageTitle` in `src/lib/seo.ts` now puts it in the hook instead: "Best Biographies (2026): Most Recommended Books" (was "...: Most Recommended Picks"). Names that already contain "Books" keep "Most Recommended Picks"; hand-written overrides and "Books Recommended by <person>" titles are unchanged. Also unblocks the draft best-autobiographies, which the daily gate skipped for the same reason.
+Checked on a local production build against live data: /lists/biographies (47 chars), /lists/best-sports-biographies-books (54), /lists/best-short-stories-books (49), /lists/memoirs (58 with the site name); og:title matches; best-time-management-books and best-cryptography-books unchanged.
+
 ## 2026-12-05 — Missing book pages return HTTP 404 (were a soft 404)
 
 `/books/<slug that does not exist>` answered **HTTP 200** with a noindex tag and an empty page; every other detail route (`/people`, `/lists`, `/series`, `/compare`, `/authors`) already answered 404. Cause: two `loading.tsx` files (the `/books` hub's and the book page's) wrap the book page in Suspense boundaries, so Next.js sends the skeleton with status 200 before the page runs, and the page's `notFound()` can no longer change the status.

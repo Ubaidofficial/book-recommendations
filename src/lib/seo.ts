@@ -183,9 +183,14 @@ export function listPageTitle(seoName: string, year: number = new Date().getFull
     return [`${name}: Full Reading List`, name].find((c) => c.length <= TITLE_MAX) || name;
   }
   const already = /most recommended|top \d+|best of/i.test(name);
+  // Names that are already a kind of book ("Best Biographies", "Best Short
+  // Stories", see displayListTitleFull) carry no "Books": people search "best
+  // biographies", not "best biographies books". The hook says it instead, so
+  // the title still names what the page lists without bending the search phrase.
+  const hook = /\bbooks?\b/i.test(name) ? "Picks" : "Books";
   const candidates = already
     ? [`${name} (${year})`, name]
-    : [`${name} (${year}): Most Recommended Picks`, `${name} (${year}): Top Picks`, `${name} (${year})`, name];
+    : [`${name} (${year}): Most Recommended ${hook}`, `${name} (${year}): Top ${hook}`, `${name} (${year})`, name];
   return candidates.find((c) => c.length <= TITLE_MAX) || name;
 }
 
