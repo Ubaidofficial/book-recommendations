@@ -99,6 +99,13 @@ it spends crawl on pages we do not want indexed.
   since August. A series rejoins on its own once a list picks up one of its
   books, and list pages then link it ("Book series on this list"). Fails open:
   a read error drops nothing.
+- **Exception: series Google already shows (2026-12-09).** Four published
+  series with no listed book had 100+ Search Console impressions in 90 days
+  and were indexed, but were missing from the sitemap: Enid Blyton (813),
+  Rebecca Yarros (802), Jo Nesbø (212), Barbara Cartland (211). They are kept
+  in by a hand-maintained list, `SERIES_KEPT_FOR_SEARCH_DEMAND` in
+  `src/app/sitemap.ts`. It only applies to published series; review it against
+  Search Console before adding or removing a slug.
 
 ## /compare pages (2026-11-25)
 
