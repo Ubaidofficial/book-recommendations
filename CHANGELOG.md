@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Sitemap keeps 4 unlisted series that Google already shows
+
+The sitemap drops a published series when none of its books is on an indexable list (#54). Four such series are indexed and get Search Console impressions (90 days to 2026-12-08): enid-blyton-books-in-order (813 impressions, 2 clicks), rebecca-yarros-books-in-order (802, 1 click), jo-nesbo-books-in-order (212), barbara-cartland-books-in-order (211). New `SERIES_KEPT_FOR_SEARCH_DEMAND` in `src/app/sitemap.ts` keeps them in. It is a hand-maintained list (the site has no Search Console data at runtime), applies only to published series, and leaves out series under 100 impressions (freida-mcfadden 25, j-a-jance 4). Page content and robots tags are unchanged.
+
 ## 2026-12-07 — List titles name "Books" when the list name doesn't
 
 Four live lists had titles without the word "Books": "Best Biographies", "Best Sports Biographies", "Best Short Stories" and "Best Memoirs" (`displayListTitleFull` deliberately leaves "Books" off names that are already a kind of book, because people search "best biographies", not "best biographies books"). `listPageTitle` in `src/lib/seo.ts` now puts it in the hook instead: "Best Biographies (2026): Most Recommended Books" (was "...: Most Recommended Picks"). Names that already contain "Books" keep "Most Recommended Picks"; hand-written overrides and "Books Recommended by <person>" titles are unchanged. Also unblocks the draft best-autobiographies, which the daily gate skipped for the same reason.

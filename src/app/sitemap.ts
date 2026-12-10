@@ -72,6 +72,7 @@ async function getIndexableEntries(table: string, strict = false): Promise<Index
  * unindexed since August. Keeping them out of the sitemap concentrates crawling on the series that
  * list pages now link to ("Book series on this list"). A series rejoins as soon as one of its books
  * is on an indexable list. Fails open: any read error returns an empty set, which drops nothing.
+ * Exception: SERIES_KEPT_FOR_SEARCH_DEMAND (series Google already shows in Search) stay in.
  */
 async function getUnlistedSeriesSlugs(sb: SupabaseClient): Promise<Set<string>> {
   try {
@@ -146,6 +147,20 @@ async function getUnlistedSeriesSlugs(sb: SupabaseClient): Promise<Set<string>> 
   }
 }
 
+/**
+ * Published series kept in the sitemap although none of their books is on an indexable list,
+ * because Google already shows them in Search (owner's decision, 2026-12-09). Search Console,
+ * last 90 days to 2026-12-08: each has 100+ impressions and was indexed when checked on 2026-12-09.
+ * Only a published series is ever in the sitemap; this list cannot add an unpublished one.
+ * Add or remove a slug by hand after checking Search Console; nothing here updates on its own.
+ */
+const SERIES_KEPT_FOR_SEARCH_DEMAND = new Set<string>([
+  "enid-blyton-books-in-order",      // 813 impressions, 2 clicks
+  "rebecca-yarros-books-in-order",   // 802 impressions, 1 click
+  "jo-nesbo-books-in-order",         // 212 impressions
+  "barbara-cartland-books-in-order", // 211 impressions
+]);
+
 /** Newest row in a collection — the honest `lastmod` for its hub page. */
 function newestOf(entries: IndexableEntry[]): Date | undefined {
   let newest: Date | undefined;
@@ -176,8 +191,11 @@ async function buildSitemap(strict: boolean): Promise<MetadataRoute.Sitemap> {
   // A failed check returns empty sets, which removes nothing.
   const people = allPeople.filter((e) => !thin.people.has(e.slug));
   const books = allBooks.filter((e) => !thin.books.has(e.slug));
-  // Series with no book on an indexable list (see getUnlistedSeriesSlugs).
-  const series = allSeries.filter((e) => !unlistedSeries.has(e.slug));
+  // Series with no book on an indexable list (see getUnlistedSeriesSlugs), except those
+  // Google already shows in Search (SERIES_KEPT_FOR_SEARCH_DEMAND).
+  const series = allSeries.filter(
+    (e) => !unlistedSeries.has(e.slug) || SERIES_KEPT_FOR_SEARCH_DEMAND.has(e.slug),
+  );
 
   const entriesFor = (
     prefix: string,
