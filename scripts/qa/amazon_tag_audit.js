@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Amazon tag audit. Every Amazon URL ANYWHERE in a page's source must carry
- * exactly one `tag=bookmention09-20` and no other Associates parameter.
+ * exactly one `tag=bookmention0c-20` and no other Associates parameter.
  *
  * scripts/qa/amazon_monetization_crawl.js only follows /books and /lists links and only reads href="…".
  * This audit also reads JSON-LD, inline scripts and the embedded client data (so the books a person page
@@ -17,7 +17,7 @@ const http = require("http");
 const https = require("https");
 
 const BASE = process.env.QA_BASE_URL || "http://localhost:3000";
-const TAG = "bookmention09-20";
+const TAG = "bookmention0c-20";
 const OTHER = ["ascsubtag", "linkcode", "linkid", "creative", "creativeasin", "camp"];
 
 function get(path) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-13 — New Amazon Associates tag: bookmention0c-20
+
+Every Amazon link now carries `tag=bookmention0c-20` (was `bookmention09-20`). The tag is the constant `AMAZON_ASSOCIATE_TAG` in `src/lib/dataQuality.ts`; `withAmazonAssociateTag` strips any other Associates tag and sets ours when the page is built, so no data change is needed (the 32,195 stored `books.amazon_url` values carry no tag). The QA checks `scripts/qa/amazon_monetization_crawl.js` and `scripts/qa/amazon_tag_audit.js` now expect the new tag, as does the daily publish routine doc.
+
 ## 2026-12-09 — Sitemap keeps 4 unlisted series that Google already shows
 
 The sitemap drops a published series when none of its books is on an indexable list (#54). Four such series are indexed and get Search Console impressions (90 days to 2026-12-08): enid-blyton-books-in-order (813 impressions, 2 clicks), rebecca-yarros-books-in-order (802, 1 click), jo-nesbo-books-in-order (212), barbara-cartland-books-in-order (211). New `SERIES_KEPT_FOR_SEARCH_DEMAND` in `src/app/sitemap.ts` keeps them in. It is a hand-maintained list (the site has no Search Console data at runtime), applies only to published series, and leaves out series under 100 impressions (freida-mcfadden 25, j-a-jance 4). Page content and robots tags are unchanged.

@@ -195,7 +195,7 @@ export function amazonCtaUrl(book: {
  * environment variable: every Amazon link we emit must carry exactly this tag,
  * and a config value could be missing, empty, or set to something else.
  */
-export const AMAZON_ASSOCIATE_TAG = "bookmention09-20";
+export const AMAZON_ASSOCIATE_TAG = "bookmention0c-20";
 
 /** Query params that tie a click to an Associates account or campaign. */
 const AMAZON_ASSOCIATE_PARAMS = new Set([
@@ -209,7 +209,7 @@ const AMAZON_ASSOCIATE_PARAMS = new Set([
 ]);
 
 /**
- * Forces `tag=bookmention09-20` onto an Amazon URL. Any existing Associates tag
+ * Forces `tag=bookmention0c-20` onto an Amazon URL. Any existing Associates tag
  * (and the tracking params that go with one, e.g. linkCode/linkId/ascsubtag, or
  * `ref_=as_li_*`) is removed first, so a stored link tagged for someone else
  * can never carry their tag, and a repeated or differently-cased `Tag=` cannot
@@ -247,7 +247,7 @@ function withAmazonAssociateTag(u: URL): string {
  *   - Short links (amzn.to, amzn.com, a.co)          → null
  *     (they redirect to a URL we cannot tag, so they are never emitted)
  *
- * Every URL returned carries `tag=bookmention09-20` and no other Associates
+ * Every URL returned carries `tag=bookmention0c-20` and no other Associates
  * tag: an existing tag is replaced, never kept (see `withAmazonAssociateTag`).
  *   - Already-valid `/dp/<10-char-ASIN>` URLs        → returned unchanged
  *   - 22-char `/dp/` candidate whose first 10 chars

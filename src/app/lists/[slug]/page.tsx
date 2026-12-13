@@ -465,7 +465,7 @@ export default async function ListDetailPage({ params }: Props) {
   const renderBook = (book: (typeof sortedBooks)[number], i: number) => {
             const hasCover = isValidHttpUrl(book.cover_image_url);
     const showRating = isValidRating(book.rating);
-    // Tagged (bookmention09-20) Amazon URL, shared by the cover link and the
+    // Tagged (bookmention0c-20) Amazon URL, shared by the cover link and the
     // "View on Amazon" button so both always point at the same place.
     const ctaUrl = amazonCtaUrl(book);
     
@@ -617,7 +617,7 @@ export default async function ListDetailPage({ params }: Props) {
             </Link>
             {(() => {
               // ctaUrl (computed above) is repaired and tagged with
-              // bookmention09-20 by amazonCtaUrl; null only when there is no
+              // bookmention0c-20 by amazonCtaUrl; null only when there is no
               // title to search for. Render-time only — DB unchanged.
               if (!ctaUrl) return null;
               return (

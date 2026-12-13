@@ -30,7 +30,7 @@ function isOurTaggedAmazonUrl(href: string): boolean {
 /**
  * Wraps a book cover so clicking the image opens the book on Amazon with our
  * Associates tag. Fails safe: with no URL, or a URL that is not tagged with
- * `bookmention09-20`, it renders the cover with no link rather than emit an
+ * `bookmention0c-20`, it renders the cover with no link rather than emit an
  * untagged Amazon link.
  */
 export function AmazonCoverLink({ href, title, slug, section, className, children }: AmazonCoverLinkProps) {
