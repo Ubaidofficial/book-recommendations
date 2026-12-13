@@ -3,7 +3,7 @@ const http = require("http");
 const { URL } = require("url");
 
 const BASE = process.env.QA_BASE_URL || "https://bookmentions.net";
-const EXPECTED_TAG = "bookmention09-20";
+const EXPECTED_TAG = "bookmention0c-20";
 
 // Verify only these URLs (comma-separated paths or full URLs) instead of
 // crawling. This is the post-publish check: run it on exactly the pages that
