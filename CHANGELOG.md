@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 — Meditation list title and description name its best-known books
+
+`/lists/best-meditation-books` had 2,660 Search Console impressions at average position ~8.4 and 0 clicks (SEOConsole, checked 2026-12-14). Its generated snippet led with Siddhartha, a novel, under the generic "Most Recommended Picks" title. A new `LIST_META_OVERRIDES` entry in `src/app/lists/[slug]/page.tsx` sets the title to "Best Meditation Books (2026): 10% Happier, Zen Mind & More" (58 chars) and a 142-char description naming 10% Happier, Zen Mind Beginner's Mind, The Untethered Soul and Waking Up, all on the list ("Updated 2026." is appended, 156 chars). No data change.
+
 ## 2026-12-13 — New Amazon Associates tag: bookmention0c-20
 
 Every Amazon link now carries `tag=bookmention0c-20` (was `bookmention09-20`). The tag is the constant `AMAZON_ASSOCIATE_TAG` in `src/lib/dataQuality.ts`; `withAmazonAssociateTag` strips any other Associates tag and sets ours when the page is built, so no data change is needed (the 32,195 stored `books.amazon_url` values carry no tag). The QA checks `scripts/qa/amazon_monetization_crawl.js` and `scripts/qa/amazon_tag_audit.js` now expect the new tag, as does the daily publish routine doc.

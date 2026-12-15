@@ -70,6 +70,17 @@ const LIST_META_OVERRIDES: Record<string, { title: string; description: string }
     description:
       "Sailing books sailors recommend: voyages like The Long Way and Sailing Alone Around the World, and The Annapolis Book of Seamanship.",
   },
+  /**
+   * best-meditation-books: 2,660 impressions at average position ~8.4 and 0 clicks (SEOConsole, checked
+   * 2026-12-14). The generated snippet led with Siddhartha, a novel, under a generic "Most Recommended Picks"
+   * title. This names the list's best-known meditation books instead; all four books named are on the list
+   * (10% Happier, Zen Mind Beginner's Mind, The Untethered Soul, Waking Up).
+   */
+  "best-meditation-books": {
+    title: "Best Meditation Books (2026): 10% Happier, Zen Mind & More",
+    description:
+      "Meditation books recommended most by founders, writers and teachers: 10% Happier, Zen Mind Beginner's Mind, The Untethered Soul and Waking Up.",
+  },
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
