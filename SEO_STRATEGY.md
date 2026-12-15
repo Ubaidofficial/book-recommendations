@@ -106,6 +106,16 @@ it spends crawl on pages we do not want indexed.
   in by a hand-maintained list, `SERIES_KEPT_FOR_SEARCH_DEMAND` in
   `src/app/sitemap.ts`. It only applies to published series; review it against
   Search Console before adding or removing a slug.
+- **23 series moved to new URLs (2026-12-15).** Google crawled 23 series pages
+  on 2026-08-08/09 while they carried noindex and had not come back four months
+  later, though the pages are `index, follow`, in the sitemap and linked from
+  list pages (URL Inspection still showed the August crawl and only the
+  sitemap as referrer). Each moved from `<name>-books-in-order` to
+  `all-<name>-books-in-order` (the `series.slug` column; `title` keeps the old
+  value, so headings are unchanged), so Google meets them as new URLs. The old
+  slugs permanently redirect: `redirects/series-moves-20261215.json`, read by
+  `src/app/series/[slug]/page.tsx`, which redirects only once the row holds the
+  new slug. Do not reuse an old slug for another series.
 
 ## /compare pages (2026-11-25)
 
