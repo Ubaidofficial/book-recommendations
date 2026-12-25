@@ -116,6 +116,13 @@ it spends crawl on pages we do not want indexed.
   slugs permanently redirect: `redirects/series-moves-20261215.json`, read by
   `src/app/series/[slug]/page.tsx`, which redirects only once the row holds the
   new slug. Do not reuse an old slug for another series.
+  Result: 19 of the 23 new URLs were indexed by 2026-12-22.
+- **5 more series moved the same way (2026-12-24).** ann-cleeves, clive-cussler,
+  lisa-gardner, richard-osman and tony-hillerman entered the sitemap on
+  2026-12-19/21 and URL Inspection still showed the August noindex crawl.
+  Map: `redirects/series-moves-20261224.json`. Before adding a series that was
+  crawled in August 2026 to the sitemap, inspect it; if Google still shows
+  "Excluded by noindex", move it the same way.
 
 ## /compare pages (2026-11-25)
 

@@ -11,7 +11,8 @@ import { RelatedSeriesCards } from "@/components/RelatedCards";
 import { SeriesCoverFan } from "@/components/SeriesCoverFan";
 import { isDisplayableCover } from "@/lib/siteNav";
 import { getIndexableBookSlugs, bookLinkRel } from "@/lib/indexableBooks";
-import seriesMoves from "../../../../redirects/series-moves-20261215.json";
+import seriesMoves20261215 from "../../../../redirects/series-moves-20261215.json";
+import seriesMoves20261224 from "../../../../redirects/series-moves-20261224.json";
 
 // ISR, matching books/[slug] and people/[slug] — this page reads only
 // `params`, never searchParams/cookies/headers, so it's eligible for the
@@ -48,12 +49,16 @@ async function canonicalSeriesSlug(slug: string): Promise<string | null> {
 }
 
 /**
- * Series moved to a new slug (redirects/series-moves-*.json, [old, new] pairs). 23 series pages were
+ * Series moved to a new slug (redirects/series-moves-*.json, [old, new] pairs). 28 series pages were
  * crawled by Google in August 2026 while they carried noindex, and Google did not come back for four
- * months after the noindex was lifted. A new URL gets crawled as a new page. The redirect applies only
+ * months after the noindex was lifted. A new URL gets crawled as a new page (19 of the first 23 were
+ * indexed within a week of the move). The redirect applies only
  * once the series row holds the new slug, so the code can ship before the database is updated.
  */
-const MOVED_SERIES: Record<string, string> = Object.fromEntries(seriesMoves as [string, string][]);
+const MOVED_SERIES: Record<string, string> = Object.fromEntries([
+  ...(seriesMoves20261215 as [string, string][]),
+  ...(seriesMoves20261224 as [string, string][]),
+]);
 
 async function movedSeriesSlug(slug: string): Promise<string | null> {
   const target = MOVED_SERIES[slug];
