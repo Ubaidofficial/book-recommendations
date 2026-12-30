@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-30 — List pages rank only books somebody recommended
+
+Google clicks fell from about 25 a day to about 0 overnight on 2026-12-23 (impressions ~4,200 to ~50 a day) while pages stayed indexed and no deploy had gone out since 12-15. The cause is not confirmed; Search Console's Manual actions report has to be read by hand. The audit found list pages matching what Google's spam policies call unoriginal or thin affiliate content, fixed here:
+
+- **No more padding.** Half of all list slots (19,972 of 39,518) were books with no recommendation, shown as "Best ... Books" picks with a publisher blurb and an Amazon button; 98 of 148 published lists were mostly such books. `getRecommendedBooksForList` (`src/lib/data.ts`) returns only recommended books, most recommended first. The page says how many other titles are filed under the topic. It also fixes long lists, which took the first 100 books by import rank and could miss their most recommended titles.
+- **Counts match the names.** List pages count the people they can name. The stored `recommendation_count` is higher than the recommendation rows for 1,111 listed books. Book and person pages still use the stored count.
+- **"Book Recommendations (43 Books)" is not a person.** Four import artefacts like this are no longer named or counted as recommenders (`isAggregateRecommender`).
+- **Publisher blurbs removed from list pages.** In their place: the recommender's own words with a source link, only when the source is tied to that person (`isQuoteTiedToPerson`). Summaries are labelled AI-assisted.
+- **Thin lists are noindex and out of the sitemap** below 5 recommended books (`THIN_LIST_MIN_BOOKS`): anthropology, cryptography, grief, human resources, interviewing, yoga. A failed read never de-indexes a page.
+- **Honest years.** "(2026)" and "Updated 2026." follow the record's last change (`contentYear`), so pages do not relabel themselves 2027 on 1 January.
+- Removed the keyword-repeating "Start with these top X" line, the duplicate trust panel, and the sailing and cryptography descriptions that called unrecommended books recommended.
+
+Checked on a local production build against live data: all 148 lists return 200 with one H1 and at least 8 H2; sitemap 322 to 316 URLs, the six lists above being the only difference.
+
 ## 2026-12-15 — Meditation list title and description name its best-known books
 
 `/lists/best-meditation-books` had 2,660 Search Console impressions at average position ~8.4 and 0 clicks (SEOConsole, checked 2026-12-14). Its generated snippet led with Siddhartha, a novel, under the generic "Most Recommended Picks" title. A new `LIST_META_OVERRIDES` entry in `src/app/lists/[slug]/page.tsx` sets the title to "Best Meditation Books (2026): 10% Happier, Zen Mind & More" (58 chars) and a 142-char description naming 10% Happier, Zen Mind Beginner's Mind, The Untethered Soul and Waking Up, all on the list ("Updated 2026." is appended, 156 chars). No data change.

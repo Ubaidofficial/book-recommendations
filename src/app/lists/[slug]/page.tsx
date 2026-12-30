@@ -1,13 +1,14 @@
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { getListBySlugCached, getBooksForListCached, getBooksForListByRecommendationsCached, getRelatedListsCached, getRecommendersForBooksCached, getRecommenderRefsForBooksCached, getPublishedSeriesForBooksCached } from "@/lib/data";
-import { pageMetadata, robotsDirective, contentDates, listPageTitle, withUpdatedYear, NOINDEX_DETAIL } from "@/lib/seo";
+import { getListBySlugCached, getRecommendedBooksForListCached, getRelatedListsCached, getRecommendersForBooksCached, getPublishedSeriesForBooksCached } from "@/lib/data";
+import { pageMetadata, robotsDirective, contentDates, contentYear, listPageTitle, withUpdatedYear, NOINDEX_DETAIL } from "@/lib/seo";
 import { displayBookTitle, displayListTitle, displayListTitleFull, listKindFromSlug, listKindLabel } from "@/lib/display";
 import { isProbablyValidBookTitle, repairNumericTitle, isValidHttpUrl, isValidRating, formatRating, amazonCtaUrl,
-  coverAltText, hasQuestionMarkMojibake,
+  coverAltText,
 } from "@/lib/dataQuality";
 import { itemListJsonLd } from "@/lib/jsonld";
+import { isThinList } from "@/lib/indexing";
 import { getIndexableBookSlugs, bookLinkRel } from "@/lib/indexableBooks";
 import { isDisplayableCover } from "@/lib/siteNav";
 import { getListVisuals } from "@/lib/collectionVisuals";
@@ -35,18 +36,11 @@ interface Props {
 /**
  * Hand-written title/description for a list whose generated ones do not fit the searches it ranks for.
  * Every book named must be on the list, and the text must not claim more than the data shows.
- *
- * best-cryptography-books: 2026-08..11 it held ~5,500 impressions at position 5-7 and no clicks. The
- * generated description led with the two novels (Snow Crash, Cryptonomicon) because they carry all the
- * recommendations, while the queries ("cryptography books 2024/2025/2026") read as textbook searches.
- * The year stays in the title: the searches themselves carry it.
+ * Every named book must also have a recommendation: the cryptography and sailing overrides were removed on
+ * 2026-12-30 because they presented books nobody on the site recommends (Applied Cryptography, The Annapolis
+ * Book of Seamanship) as recommended.
  */
 const LIST_META_OVERRIDES: Record<string, { title: string; description: string }> = {
-  "best-cryptography-books": {
-    title: "Best Cryptography Books (2026): Textbooks & Novels",
-    description:
-      "Cryptography books from textbooks to novels: Applied Cryptography, Foundations of Cryptography, The Code Book, Snow Crash and Cryptonomicon.",
-  },
   /**
    * best-project-management-books: position ~4 for "project management books 2026" with 0% CTR (SEOConsole
    * ctr_gaps, 28 days to 2026-11-23: ~29 missed clicks). The generated description led with The Hard Thing
@@ -57,18 +51,6 @@ const LIST_META_OVERRIDES: Record<string, { title: string; description: string }
     title: "Project Management Books (2026): Classics Leaders Recommend",
     description:
       "Project management books leaders recommend, from The Mythical Man-Month and Getting Things Done to Measure What Matters and The Lean Startup.",
-  },
-  /**
-   * best-sailing-books: position ~8.8 for "sailing books 2024" with 312 impressions and no clicks (SEOConsole,
-   * 90 days to 2026-11-25). The generated description led with The Old Man and the Sea and Moby Dick, two sea
-   * novels, while the searches are for sailing books. This leads with the list's voyaging classics and its
-   * seamanship guide; all three books named are on the list (The Long Way, The Illustrated Sailing Alone
-   * Around the World, The Annapolis Book of Seamanship).
-   */
-  "best-sailing-books": {
-    title: "Best Sailing Books (2026): Memoirs, Seamanship & Classics",
-    description:
-      "Sailing books sailors recommend: voyages like The Long Way and Sailing Alone Around the World, and The Annapolis Book of Seamanship.",
   },
   /**
    * best-meditation-books: 2,660 impressions at average position ~8.4 and 0 clicks (SEOConsole, checked
@@ -96,24 +78,27 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // with a filename-only cover that doesn't resolve, so they had no image.
   // Same cached call the page body makes, so this adds no query.
   let ogImage: string | undefined;
-  let topBooks: Awaited<ReturnType<typeof getBooksForListCached>> = [];
+  let topBooks: Awaited<ReturnType<typeof getRecommendedBooksForListCached>>["books"] = [];
+  // Too few recommended books to rank: noindex. A failed read never de-indexes a page.
+  let thin = false;
   try {
-    topBooks = await (listKindFromSlug(list.slug) === "meta"
-      ? getBooksForListByRecommendationsCached(list.id, LIST_PAGE_SIZE)
-      : getBooksForListCached(list.id, LIST_PAGE_SIZE));
+    const picks = await getRecommendedBooksForListCached(list.id, LIST_PAGE_SIZE);
+    topBooks = picks.books;
+    thin = isThinList(picks.complete ? picks.total : null);
     ogImage = topBooks.map((b) => b.cover_image_url).find(isValidHttpUrl) ?? undefined;
   } catch {
     // A missing share image is not worth failing metadata generation over.
   }
+  const year = contentYear(list);
 
   const override = LIST_META_OVERRIDES[list.slug];
   return pageMetadata({
     // "(2026): Most Recommended Picks": the year and hook people search for (see listPageTitle).
-    title: override?.title ?? listPageTitle(seoName),
-    description: override ? withUpdatedYear(override.description) : withUpdatedYear(listMetaDescription(list.description, seoName, topBooks)),
+    title: override?.title ?? listPageTitle(seoName, year),
+    description: override ? withUpdatedYear(override.description, year) : withUpdatedYear(listMetaDescription(list.description, seoName, topBooks), year),
     path: `/lists/${list.slug}`,
     image: ogImage,
-    robots: robotsDirective(list),
+    robots: thin ? NOINDEX_DETAIL : robotsDirective(list),
   });
 }
 
@@ -241,29 +226,6 @@ function usableContext(value: string | null | undefined): string {
   return v;
 }
 
-/**
- * Publisher blurbs arrive cut off mid-sentence, with lost punctuation
- * rendered as "?" between letters, or as scarce-reprint boilerplate. Those
- * read as broken, so they are dropped rather than shown; the rest is trimmed
- * at a sentence boundary.
- */
-function cleanBlurb(value: string | null | undefined): string {
-  let v = (value || "").replace(/\s+/g, " ").trim();
-  if (v.length < 40) return "";
-  if (hasQuestionMarkMojibake(v)) return "";
-  if (/scarce antiquarian|this is a reproduction of a book published before|reprint of the original/i.test(v)) return "";
-  v = v.replace(/\.{3}$|…$/, "").trim();
-  if (v.length > 280) {
-    const cut = v.slice(0, 280);
-    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
-    v = end > 120 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";
-  } else if (!/[.!?"”)]$/.test(v)) {
-    const end = Math.max(v.lastIndexOf(". "), v.lastIndexOf("! "), v.lastIndexOf("? "));
-    if (end > 80) v = v.slice(0, end + 1);
-  }
-  return v;
-}
-
 /** Same book under two editions: keep the first (best-ranked) one. */
 function editionKey(b: { title?: string | null; author?: string | null }): string {
   const t = (b.title || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -282,20 +244,8 @@ export default async function ListDetailPage({ params }: Props) {
   const indexableBooks = await getIndexableBookSlugs();
 
   const kind = listKindFromSlug(list.slug);
-  // Meta list: sort by books.recommendation_count and filter junk numeric/date titles.
-  // Other lists: keep the imported rank order.
-  // How many books a list page shows.
-  //
-  // This was 48 while book_count on the same rows ran into the thousands, so
-  // a page headed "Best Mystery & Crime Books" showed 48 of 287 and captioned
-  // it "48 books curated" — the visitor had no way to know the rest existed.
-  // 100 matches the depth comparable sites publish and keeps a single render
-  // affordable; covers below the fold are lazy-loaded.
-  const booksPromise = kind === "meta"
-    ? getBooksForListByRecommendationsCached(list.id, LIST_PAGE_SIZE)
-    : getBooksForListCached(list.id, LIST_PAGE_SIZE);
-  const [booksRaw, relatedLists] = await Promise.all([
-    booksPromise,
+  const [{ books: booksRaw, refs, total: recommendedTotal }, relatedLists] = await Promise.all([
+    getRecommendedBooksForListCached(list.id, LIST_PAGE_SIZE),
     getRelatedListsCached(list.id, 6),
   ]);
   // Defensive junk-title repair + filter for ALL lists. If the filter would empty
@@ -323,12 +273,10 @@ export default async function ListDetailPage({ params }: Props) {
     if (h) redditByBook.set(b.id, h);
   }
 
-  // book_count is the list's true membership size; it is what the caption
-  // compares against so "100 of 287" stays honest.
-  const totalInList =
-    typeof list.book_count === "number" && list.book_count > 0
-      ? list.book_count
-      : books.length;
+  // Every recommended book on the list, so "100 of 287" stays honest when the page is capped.
+  const totalInList = Math.max(recommendedTotal, books.length);
+  // Titles filed under this topic that nobody we track has recommended: stated, not ranked.
+  const unranked = Math.max((list.book_count || 0) - totalInList, 0);
 
   // Most-recommended first (recommendation_count desc, rating desc). The A–Z view is applied
   // in the browser from each row's `--az` position, so this page never depends on the request.
@@ -354,7 +302,6 @@ export default async function ListDetailPage({ params }: Props) {
   const hasRelated = relatedLists.length > 0;
 
   // Who recommended what, for the per-book line and the per-person sections.
-  const refs = await getRecommenderRefsForBooksCached(books.map((b) => b.id));
   const personStats = new Map<string, { slug: string; name: string; bookIds: string[] }>();
   for (const r of refs) {
     const e = personStats.get(r.slug);
@@ -371,6 +318,9 @@ export default async function ListDetailPage({ params }: Props) {
   for (const arr of recsByBook.values()) {
     arr.sort((a, b) => (personStats.get(b.slug)?.bookIds.length || 0) - (personStats.get(a.slug)?.bookIds.length || 0));
   }
+  // One quote per book, from the recommender whose source we can tie to them.
+  const quoteByBook = new Map<string, (typeof refs)[number]>();
+  for (const r of refs) if (r.quote && !quoteByBook.has(r.book_id)) quoteByBook.set(r.book_id, r);
   const topPeople = [...personStats.values()]
     .sort((a, b) => b.bookIds.length - a.bookIds.length || a.name.localeCompare(b.name))
     .slice(0, 12);
@@ -457,8 +407,8 @@ export default async function ListDetailPage({ params }: Props) {
       a: `${joinNames(topPeople.slice(0, 4).map((p) => p.name))} are among the people who recommend books on this list. Each name links to their full set of book recommendations.`,
     },
     startHere[0] && {
-      q: `Which of these top ${topic.toLowerCase()} should I read first?`,
-      a: `${startHere[0].title}${startHere[0].author ? ` by ${startHere[0].author}` : ""} is the most recommended here with ${startHere[0].recommendation_count} ${startHere[0].recommendation_count === 1 ? "recommendation" : "recommendations"}, which makes it the safest place to start. If you only have time for a few ${topic.toLowerCase()} to read, begin with the top three above.`,
+      q: `Which of these ${topic.toLowerCase()} is recommended most?`,
+      a: `${startHere[0].title}${startHere[0].author ? ` by ${startHere[0].author}` : ""} is the most recommended here with ${startHere[0].recommendation_count} ${startHere[0].recommendation_count === 1 ? "recommendation" : "recommendations"}. The ranking counts recommendations, not difficulty, so check each book's page for who it suits.`,
     },
   ].filter((x): x is { q: string; a: string } => !!x);
   const faqJsonLd = faq.length
@@ -479,6 +429,7 @@ export default async function ListDetailPage({ params }: Props) {
     // Tagged (bookmention0c-20) Amazon URL, shared by the cover link and the
     // "View on Amazon" button so both always point at the same place.
     const ctaUrl = amazonCtaUrl(book);
+    const quote = quoteByBook.get(book.id);
     
     return (
       <div
@@ -595,7 +546,19 @@ export default async function ListDetailPage({ params }: Props) {
           </div>
 
           {/* Source context or fallback editorial summary why it appears */}
-          {usableContext(book.recommendation_context) ? (
+          {quote ? (
+            <div className="order-3 sm:order-2 mt-4 sm:mt-0 bg-subtle/20 rounded-xl p-3 border border-border/40">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-muted block mb-1">What {quote.name} said</span>
+              <blockquote className="text-xs md:text-sm text-muted italic border-l-2 border-accent/20 pl-2 leading-relaxed line-clamp-5">
+                &ldquo;{quote.quote}&rdquo;
+              </blockquote>
+              {quote.quoteUrl && (
+                <a href={quote.quoteUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs text-accent hover:underline">
+                  Source
+                </a>
+              )}
+            </div>
+          ) : usableContext(book.recommendation_context) ? (
             <div className="order-3 sm:order-2 mt-4 sm:mt-0 bg-subtle/20 rounded-xl p-3 border border-border/40">
               <span className="text-[9px] font-bold uppercase tracking-wider text-muted block mb-1">What they said</span>
               <blockquote className="text-xs md:text-sm text-muted italic border-l-2 border-accent/20 pl-2 leading-relaxed">
@@ -604,16 +567,9 @@ export default async function ListDetailPage({ params }: Props) {
             </div>
           ) : book.editorial_summary && book.editorial_summary.trim().length > 0 ? (
             <div className="order-3 sm:order-2 mt-4 sm:mt-0 bg-subtle/20 rounded-xl p-3 border border-border/40">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-muted block mb-1">Book Summary</span>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-muted block mb-1">Summary (AI-assisted)</span>
               <p className="text-xs md:text-sm text-muted leading-relaxed line-clamp-3">
                 {book.editorial_summary}
-              </p>
-            </div>
-          ) : cleanBlurb(book.description) ? (
-            <div className="order-3 sm:order-2 mt-4 sm:mt-0 bg-subtle/20 rounded-xl p-3 border border-border/40">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-muted block mb-1">Description</span>
-              <p className="text-xs md:text-sm text-muted leading-relaxed line-clamp-3">
-                {cleanBlurb(book.description)}
               </p>
             </div>
           ) : null}
@@ -689,8 +645,8 @@ export default async function ListDetailPage({ params }: Props) {
                   shows. "48 books curated" on a list of 287 read as the whole
                   set and quietly understated the collection. */}
               {totalInList > books.length
-                ? `${books.length} of ${totalInList.toLocaleString()} books`
-                : `${books.length} ${books.length === 1 ? "book" : "books"} curated`}
+                ? `${books.length} of ${totalInList.toLocaleString()} recommended books`
+                : `${books.length} ${books.length === 1 ? "recommended book" : "recommended books"}`}
             </span>
           )}
           {totalRecs > 0 && (
@@ -709,7 +665,8 @@ export default async function ListDetailPage({ params }: Props) {
             </ul>
           </section>
         )}
-        {hasDescription ? (
+        {/* The stored description repeats the takeaways' names and counts, so it only stands in for them. */}
+        {takeaways.length >= 3 ? null : hasDescription ? (
           <p className="text-base text-muted max-w-2xl leading-relaxed">{list.description}</p>
         ) : (
           <p className="text-base text-muted max-w-2xl leading-relaxed">
@@ -750,7 +707,6 @@ export default async function ListDetailPage({ params }: Props) {
           </h2>
           <p data-reveal className="text-sm text-muted mb-5 max-w-2xl leading-relaxed">
             The most recommended {topic} are {joinNames(startHere.slice(0, 3).map((b) => `${b.title} (${b.recommendation_count})`))}, ranked by how many of the {personStats.size.toLocaleString()} people behind this list recommended each one.
-            {" "}Start with these top {topic}: they are the {topic} to read first.
           </p>
           {/* A real <table>: ranked, comparable columns for the books people
               recommend most. Rows are the top of the same ordering the page
@@ -867,47 +823,6 @@ export default async function ListDetailPage({ params }: Props) {
         </section>
       )}
 
-      {/* Compact trust & curation panel explaining data signals honestly without overclaiming */}
-      <div className="mb-14 p-4 rounded-xl border border-border/50 bg-subtle/25 text-xs md:text-sm">
-        <div className="flex gap-2.5 items-start">
-          <svg className="w-4 h-4 text-accent mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
-          </svg>
-          <div className="space-y-2 text-muted">
-            <p className="leading-relaxed">
-              Built from recommendation data, category signals, and source-backed book records. Use this list as a starting point; open any book to see proof, context, and Amazon options where available.
-            </p>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-medium text-muted/65">
-              <span className="flex items-center gap-1">
-                <span className="w-1 h-1 rounded-full bg-accent" />
-                Recommendation data
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-1 h-1 rounded-full bg-accent" />
-                Category signals
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-1 h-1 rounded-full bg-accent" />
-                Source-backed book records
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-1 h-1 rounded-full bg-accent" />
-                Open book pages for proof/context
-              </span>
-            </div>
-            <div className="flex gap-3 pt-0.5 text-[11px] font-semibold text-accent">
-              <Link href="/books" className="hover:underline">
-                Browse all books
-              </Link>
-              <span className="text-muted/30 font-normal">|</span>
-              <Link href="/people" className="hover:underline">
-                Explore recommenders
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Related Lists */}
       {hasRelated && (
         <section className="mb-14">
@@ -967,12 +882,15 @@ export default async function ListDetailPage({ params }: Props) {
       <section className="rounded-2xl border border-border bg-surface p-5 md:p-7">
         <h2 className="type-h3 text-ink mb-2">How we choose the best {topic}</h2>
         <p className="text-sm text-muted leading-relaxed">
-          The {topic} list is built from public recommendation sources and
-          category memberships. Books are ranked by how many distinct people
-          recommended each one; recommendation counts and ratings are shown
-          where available. Open any book to see source-backed recommendation
-          proof, editorial context, and Amazon options — the per-book detail
-          page is where the trust signals live.
+          A book is on this page only if someone we track recommended it. Books are ranked by how many
+          different people did, and each recommender is named above.
+          {unranked > 0 && (
+            <>
+              {" "}We have {unranked.toLocaleString()} more {unranked === 1 ? "title" : "titles"} filed under this topic that
+              nobody we track has recommended, so {unranked === 1 ? "it is" : "they are"} not ranked here.
+            </>
+          )}{" "}
+          <Link href="/methodology" className="text-accent hover:underline">How we collect and check recommendations</Link>.
         </p>
       </section>
 

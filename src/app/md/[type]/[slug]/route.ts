@@ -2,7 +2,7 @@ import {
   getSeriesBySlug,
   getBooksBySeries,
   getListBySlug,
-  getBooksForList,
+  getRecommendedBooksForList,
   getPersonBySlug,
   getPersonRecommendationProof,
   getBookBySlug,
@@ -69,7 +69,7 @@ export async function GET(
     const list = await getListBySlug(slug);
     if (!list) return notFound();
     const canonical = `${BASE_URL}/lists/${list.slug}`;
-    const books = await getBooksForList(list.id, 100);
+    const { books, total } = await getRecommendedBooksForList(list.id, 100);
     const people = await getRecommendersForBooks(books.map((b) => b.id), 12);
     const out = [
       `# ${displayListTitleFull(list.title, list.slug)}`,
@@ -78,7 +78,7 @@ export async function GET(
       "",
       list.description || "",
       "",
-      `## Books (${books.length}${list.book_count && list.book_count > books.length ? ` of ${list.book_count}` : ""})`,
+      `## Books (${books.length}${total > books.length ? ` of ${total}` : ""})`,
       "",
       ...books.map(
         (b, i) =>

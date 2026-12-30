@@ -173,7 +173,7 @@ function newestOf(entries: IndexableEntry[]): Date | undefined {
 
 async function buildSitemap(strict: boolean): Promise<MetadataRoute.Sitemap> {
   // One round-trip per table instead of four in series.
-  const [allPeople, lists, allBooks, allSeries, thin, unlistedSeries] = await Promise.all([
+  const [allPeople, allLists, allBooks, allSeries, thin, unlistedSeries] = await Promise.all([
     getIndexableEntries("people", strict),
     getIndexableEntries("lists", strict),
     getIndexableEntries("books", strict),
@@ -183,14 +183,15 @@ async function buildSitemap(strict: boolean): Promise<MetadataRoute.Sitemap> {
   ]);
   // Every table has published rows. An empty one means the read went wrong, and a
   // sitemap built from it must not be cached (the caller falls back to an uncached build).
-  if (strict && (!allPeople.length || !lists.length || !allBooks.length || !allSeries.length)) {
+  if (strict && (!allPeople.length || !allLists.length || !allBooks.length || !allSeries.length)) {
     throw new Error("sitemap: a table came back empty; refusing to cache a degraded sitemap");
   }
-  // Thin-page floor (src/lib/indexing.ts): published person/book pages with
+  // Thin-page floor (src/lib/indexing.ts): published person/book/list pages with
   // almost nothing on them are noindex, so they stay out of the sitemap too.
   // A failed check returns empty sets, which removes nothing.
   const people = allPeople.filter((e) => !thin.people.has(e.slug));
   const books = allBooks.filter((e) => !thin.books.has(e.slug));
+  const lists = allLists.filter((e) => !thin.lists.has(e.slug));
   // Series with no book on an indexable list (see getUnlistedSeriesSlugs), except those
   // Google already shows in Search (SERIES_KEPT_FOR_SEARCH_DEMAND).
   const series = allSeries.filter(
@@ -256,7 +257,7 @@ async function buildSitemap(strict: boolean): Promise<MetadataRoute.Sitemap> {
  * published page appears within about an hour. Dates come back from the cache
  * as ISO strings, which the sitemap format accepts.
  */
-const getCachedSitemap = unstable_cache(() => buildSitemap(true), ["sitemap-v1"], {
+const getCachedSitemap = unstable_cache(() => buildSitemap(true), ["sitemap-v2"], {
   revalidate: 3600,
   tags: ["sitemap"],
 });

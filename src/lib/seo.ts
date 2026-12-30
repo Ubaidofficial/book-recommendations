@@ -68,6 +68,15 @@ export function contentDates(
   return { published, modified };
 }
 
+/**
+ * The year a title or "Updated <year>." may claim: the year the record last changed. Using today's
+ * year instead would relabel every page "2027" on 1 January with nothing on it updated.
+ */
+export function contentYear(row: Parameters<typeof contentDates>[0]): number {
+  const { modified } = contentDates(row);
+  return (modified ? new Date(modified) : new Date()).getUTCFullYear();
+}
+
 /** "5 November 2026" — fixed locale and UTC so server and crawler agree. */
 export function formatDateLong(iso: string | null | undefined): string {
   if (!iso) return "";

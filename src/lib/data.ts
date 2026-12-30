@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { supabase as getSupabase } from "./supabase";
-import { isProfilelessSurnameAlias, repairEncoding, dropSharedAmazonUrls, amazonAsin, sameWork } from "./dataQuality";
+import { isProfilelessSurnameAlias, isQuoteTiedToPerson, getProofDisplaySafety, cleanQuoteText, sanitizeEditorialText, parseSourceUrls, repairEncoding, dropSharedAmazonUrls, amazonAsin, sameWork } from "./dataQuality";
 import { commonsThumb } from "./avatarThumb";
 
 /**
@@ -1230,123 +1230,6 @@ export async function getListBySlug(slug: string): Promise<BookList | null> {
   } catch (e) {
     logQueryError("getListBySlug", e);
     return null;
-  }
-}
-
-/**
- * Books for a meta/curated list sorted by recommendation strength.
- *
- * P0 fix: replaces the previous PostgREST `!inner` embed (which returned 0 rows
- * in production for /lists/most-recommended-books) with the same two-step pattern
- * that already works for getBooksForList:
- *   Step 1 — paginate ALL book_id values from book_lists for this list.
- *   Step 2 — fetch the books table in chunks (URL-length safe), then sort by
- *            recommendation_count DESC client-side, tiebreak by rating DESC.
- *
- * Diagnostic counts are logged at every stage (visible in Railway runtime logs)
- * so future regressions show their root cause without guessing.
- */
-export async function getBooksForListByRecommendations(listId: string, limit = 48): Promise<Book[]> {
-  const tag = `[meta-rec list=${listId}]`;
-  try {
-    const supa = getSupabase();
-
-    // Step 1: paginate ALL book_ids for this list.
-    const allBookIds: string[] = [];
-    let offset = 0;
-    const linkPageSize = 1000;
-    while (true) {
-      const { data, error } = await supa
-        .from("book_lists")
-        .select("book_id")
-        .eq("list_id", listId)
-        .range(offset, offset + linkPageSize - 1);
-      if (error) { logQueryError(`getBooksForListByRecommendations[links offset=${offset}]`, error); break; }
-      if (!data || data.length === 0) break;
-      for (const r of data as Array<{ book_id: string | null }>) {
-        if (r.book_id) allBookIds.push(r.book_id);
-      }
-      if (data.length < linkPageSize) break;
-      offset += data.length;
-      if (allBookIds.length > 20000) break;   // hard ceiling — defensive
-    }
-    if (allBookIds.length === 0) return [];
-
-    // Step 2: fetch books in URL-safe id chunks.
-    const allBooks: Book[] = [];
-    const chunkSize = 200;
-    for (let i = 0; i < allBookIds.length; i += chunkSize) {
-      const chunk = allBookIds.slice(i, i + chunkSize);
-      const { data, error } = await supa
-        .from("books")
-        .select("*")
-        .in("id", chunk);
-      if (error) {
-        logQueryError(`getBooksForListByRecommendations[books chunk=${i / chunkSize}]`, error);
-        continue;
-      }
-      if (data) allBooks.push(...(data as Book[]));
-    }
-
-    // Sort: recommendation_count desc, tiebreak rating desc.
-    allBooks.sort((a, b) => {
-      const ra = typeof a.recommendation_count === "number" ? a.recommendation_count : 0;
-      const rb = typeof b.recommendation_count === "number" ? b.recommendation_count : 0;
-      if (ra !== rb) return rb - ra;
-      const ya = typeof a.rating === "number" ? a.rating : 0;
-      const yb = typeof b.rating === "number" ? b.rating : 0;
-      return yb - ya;
-    });
-
-    const result = allBooks.slice(0, limit);
-    return normalizeBookRows(result);
-  } catch (e) {
-    logQueryError("getBooksForListByRecommendations", e);
-    return [];
-  }
-}
-
-/**
- * Two-step fetch: avoids PostgREST embed quirks that can return empty for
- * large/freshly-inserted memberships (the cause of the most-recommended-books empty grid).
- * Step 1: get book_ids from book_lists. Step 2: fetch books by id.
- */
-export async function getBooksForList(listId: string, limit = 48): Promise<Book[]> {
-  try {
-    const { data: links, error: linkErr } = await getSupabase()
-      .from("book_lists")
-      .select("book_id, rank")
-      .eq("list_id", listId)
-      .order("rank", { ascending: true, nullsFirst: false })
-      .limit(limit);
-    if (linkErr) { logQueryError("getBooksForList[links]", linkErr); return []; }
-    const ids: string[] = (links || [])
-      .map((r: { book_id: string | null }) => r.book_id)
-      .filter((x): x is string => !!x);
-    if (ids.length === 0) return [];
-
-    const { data: books, error: bookErr } = await getSupabase()
-      .from("books")
-      .select("*")
-      .in("id", ids);
-    if (bookErr) { logQueryError("getBooksForList[books]", bookErr); return []; }
-    // Preserve the rank order from the first query
-    const byId = new Map<string, Book>();
-    for (const b of (books || []) as Book[]) {
-      if (b && b.id) byId.set(b.id, b);
-    }
-    const ordered: Book[] = [];
-    for (const id of ids) {
-      const b = byId.get(id);
-      if (b) ordered.push(b);
-    }
-    // Fill `author` from `author_name`, as every other book fetcher does.
-    // Without this the list page rendered no author on any book and the
-    // ItemList JSON-LD had none, because rows from "*" only carry author_name.
-    return normalizeBookRows(ordered);
-  } catch (e) {
-    logQueryError("getBooksForList", e);
-    return [];
   }
 }
 
@@ -2932,50 +2815,150 @@ export interface BookRecommenderRef {
   book_id: string;
   slug: string;
   name: string;
+  /** Their own words, only when the source ties the quote to this person. */
+  quote?: string;
+  quoteUrl?: string;
 }
 
 /**
  * Who recommended each of the given books: one row per (book, person).
- * Feeds the per-book "Recommended by" line and the per-person sections on
- * list pages. Same alias filter as getRecommendersForBooks so bare-surname
- * aggregate rows never get named.
+ * Feeds the per-book "Recommended by" line, the counts and the per-person sections on
+ * list pages. Same alias filter as getRecommendersForBooks so aggregate rows never get named.
  */
 export async function getRecommenderRefsForBooks(bookIds: string[]): Promise<BookRecommenderRef[]> {
   const ids = (bookIds || []).filter(Boolean);
   if (ids.length === 0) return [];
   try {
     const supa = getSupabase();
-    const out: BookRecommenderRef[] = [];
-    const seen = new Set<string>();
+    const byKey = new Map<string, BookRecommenderRef>();
+    // How many people carry the same quote on the same book: more than one means it is misattributed.
+    const quoteOwners = new Map<string, Set<string>>();
     const chunkSize = 100;
+    const pageSize = 1000;
     for (let i = 0; i < ids.length; i += chunkSize) {
-      const { data, error } = await supa
-        .from("book_recommendations")
-        .select("book_id, people(slug, name, avatar_url, role, bio)")
-        .in("book_id", ids.slice(i, i + chunkSize));
-      if (error) {
-        logQueryError(`getRecommenderRefsForBooks[chunk=${i / chunkSize}]`, error);
-        continue;
+      // Paged: 100 popular books carry more than the 1,000 rows one response holds, and a cut-off
+      // response would undercount them.
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supa
+          .from("book_recommendations")
+          .select("book_id, quote, source_url, source_name, confidence_score, people(slug, name, avatar_url, role, bio, twitter_handle)")
+          .in("book_id", ids.slice(i, i + chunkSize))
+          .order("id")
+          .range(offset, offset + pageSize - 1);
+        if (error) {
+          logQueryError(`getRecommenderRefsForBooks[chunk=${i / chunkSize}]`, error);
+          break;
+        }
+        type Row = {
+          book_id: string | null;
+          quote: string | null;
+          source_url: string | null;
+          source_name: string | null;
+          confidence_score: number | null;
+          people: { slug: string | null; name: string | null; avatar_url: string | null; role: string | null; bio: string | null; twitter_handle: string | null } | null;
+        };
+        const rows = (data || []) as unknown as Row[];
+        for (const row of rows) {
+          const p = row.people;
+          if (!row.book_id || !p || !p.slug || !p.name) continue;
+          const name = repairEncoding(p.name);
+          if (isProfilelessSurnameAlias({ name, role: p.role, bio: p.bio, avatar_url: p.avatar_url })) continue;
+          const key = `${row.book_id}|${p.slug}`;
+          const ref = byKey.get(key) ?? { book_id: row.book_id, slug: p.slug, name };
+          byKey.set(key, ref);
+          if (!row.quote) continue;
+          const quoteKey = `${row.book_id}|${row.quote.trim()}`;
+          quoteOwners.set(quoteKey, (quoteOwners.get(quoteKey) ?? new Set<string>()).add(p.slug));
+          if (ref.quote) continue;
+          const person = { slug: p.slug, name, twitter_handle: p.twitter_handle };
+          if (getProofDisplaySafety(row, person).showQuote && isQuoteTiedToPerson(row, person)) {
+            ref.quote = row.quote.trim();
+            ref.quoteUrl = parseSourceUrls(row.source_url)[0];
+          }
+        }
+        if (rows.length < pageSize) break;
       }
-      type Row = {
-        book_id: string | null;
-        people: { slug: string | null; name: string | null; avatar_url: string | null; role: string | null; bio: string | null } | null;
-      };
-      for (const row of (data || []) as unknown as Row[]) {
-        const p = row.people;
-        if (!row.book_id || !p || !p.slug || !p.name) continue;
-        const name = repairEncoding(p.name);
-        if (isProfilelessSurnameAlias({ name, role: p.role, bio: p.bio, avatar_url: p.avatar_url })) continue;
-        const key = `${row.book_id}|${p.slug}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({ book_id: row.book_id, slug: p.slug, name });
-      }
+    }
+    const out = [...byKey.values()];
+    for (const ref of out) {
+      if (!ref.quote) continue;
+      if ((quoteOwners.get(`${ref.book_id}|${ref.quote}`)?.size || 0) > 1) {
+        delete ref.quote;
+        delete ref.quoteUrl;
+      } else ref.quote = cleanQuoteText(sanitizeEditorialText(ref.quote));
     }
     return out;
   } catch (e) {
     logQueryError("getRecommenderRefsForBooks", e);
     return [];
+  }
+}
+
+/** The books a list page may rank: only titles somebody recommended. */
+export interface RecommendedListBooks {
+  books: Book[];
+  refs: BookRecommenderRef[];
+  /** All books on the list with at least one recommendation, before `limit`. */
+  total: number;
+  /** False when a read failed, so callers never judge the list on partial rows. */
+  complete: boolean;
+}
+
+/**
+ * Books on a list that at least one person recommended, most recommended first.
+ *
+ * On 2026-12-30 half of all list slots (19,972 of 39,518) were books nobody on the site recommends,
+ * shown as "best" picks with a publisher blurb and a buy button; 98 of 148 published lists were mostly
+ * such padding. They stay in the database but are not ranked. The old reader also took the first 100 books
+ * by import rank, so a long list could miss its most recommended titles altogether.
+ *
+ * `recommendation_count` is replaced by the number of people we can name: the stored column is higher
+ * than the recommendation rows for about 1,100 listed books.
+ */
+export async function getRecommendedBooksForList(listId: string, limit = 100): Promise<RecommendedListBooks> {
+  const errorsBefore = queryErrorCount;
+  const failed: RecommendedListBooks = { books: [], refs: [], total: 0, complete: false };
+  try {
+    const supa = getSupabase();
+    const members: { id: string; recs: number; rating: number }[] = [];
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supa
+        .from("book_lists")
+        .select("book_id, books!inner(recommendation_count, rating)")
+        .eq("list_id", listId)
+        .gt("books.recommendation_count", 0)
+        .order("book_id")
+        .range(offset, offset + pageSize - 1);
+      if (error) { logQueryError("getRecommendedBooksForList[members]", error); return failed; }
+      const rows = (data || []) as unknown as { book_id: string; books: { recommendation_count: number | null; rating: number | null } }[];
+      for (const r of rows) members.push({ id: r.book_id, recs: r.books.recommendation_count || 0, rating: Number(r.books.rating) || 0 });
+      if (rows.length < pageSize) break;
+    }
+    members.sort((a, b) => b.recs - a.recs || b.rating - a.rating || a.id.localeCompare(b.id));
+    const ids = members.slice(0, limit).map((m) => m.id);
+    if (ids.length === 0) return { books: [], refs: [], total: 0, complete: true };
+
+    const [{ data, error }, refs] = await Promise.all([
+      supa.from("books").select("*").in("id", ids),
+      getRecommenderRefsForBooks(ids),
+    ]);
+    if (error) { logQueryError("getRecommendedBooksForList[books]", error); return failed; }
+    const complete = queryErrorCount === errorsBefore;
+    const named = new Map<string, number>();
+    for (const r of refs) named.set(r.book_id, (named.get(r.book_id) || 0) + 1);
+    const byId = new Map(((data || []) as Book[]).map((b) => [b.id, b]));
+    let books = ids.map((id) => byId.get(id)).filter((b): b is Book => !!b);
+    if (complete) {
+      books = books
+        .map((b) => ({ ...b, recommendation_count: named.get(b.id) || 0 }))
+        .filter((b) => b.recommendation_count > 0)
+        .sort((a, b) => b.recommendation_count - a.recommendation_count);
+    }
+    return { books: normalizeBookRows(books), refs, total: Math.max(members.length - (ids.length - books.length), 0), complete };
+  } catch (e) {
+    logQueryError("getRecommendedBooksForList", e);
+    return failed;
   }
 }
 
@@ -2991,17 +2974,11 @@ export async function getRecommenderRefsForBooks(bookIds: string[]): Promise<Boo
  *
  * Five minutes, tagged so a write path can revalidate precisely later.
  */
-export const getBooksForListCached = (listId: string, limit: number) =>
-  cachedRead(() => getBooksForList(listId, limit), ["books-for-list", listId, String(limit)], {
-    revalidate: 300,
-    tags: ["lists", `list:${listId}`],
-  })();
-
-export const getBooksForListByRecommendationsCached = (listId: string, limit: number) =>
+export const getRecommendedBooksForListCached = (listId: string, limit: number) =>
   cachedRead(
-    () => getBooksForListByRecommendations(listId, limit),
-    ["books-for-list-rec", listId, String(limit)],
-    { revalidate: 300, tags: ["lists", `list:${listId}`] },
+    () => getRecommendedBooksForList(listId, limit),
+    ["recommended-books-for-list", listId, String(limit)],
+    { revalidate: 300, tags: ["lists", "recommendations", `list:${listId}`] },
   )();
 
 export const getRelatedListsCached = (listId: string, limit: number) =>
@@ -3014,13 +2991,6 @@ export const getRecommendersForBooksCached = (bookIds: string[], limit: number) 
   cachedRead(
     () => getRecommendersForBooks(bookIds, limit),
     ["recommenders-for-books", bookIds.slice(0, 40).join(",").slice(0, 400), String(limit)],
-    { revalidate: 900, tags: ["recommendations"] },
-  )();
-
-export const getRecommenderRefsForBooksCached = (bookIds: string[]) =>
-  cachedRead(
-    () => getRecommenderRefsForBooks(bookIds),
-    ["recommender-refs-for-books", bookIds.slice(0, 40).join(",").slice(0, 400), String(bookIds.length)],
     { revalidate: 900, tags: ["recommendations"] },
   )();
 

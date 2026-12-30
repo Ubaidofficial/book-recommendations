@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import { getSeriesBySlugCached, getBooksBySeriesOrderedCached, getRelatedSeries, seriesHasPositionsCached, getSeriesConnectionsCached } from "@/lib/data";
-import { pageMetadata, robotsDirective, contentDates, NOINDEX_DETAIL } from "@/lib/seo";
+import { pageMetadata, robotsDirective, contentDates, contentYear, NOINDEX_DETAIL } from "@/lib/seo";
 import { displayTitle, displayListTitleFull } from "@/lib/display";
 import { seriesJsonLd, faqPageJsonLd } from "@/lib/jsonld";
 import { orderSeriesBooks, seriesBaseName, seriesFaq, seriesPageTitle, seriesMetaTitle, seriesTimeline, seriesTimelineText } from "@/lib/seriesOrder";
@@ -96,7 +96,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const count = total > 0 ? `all ${total.toLocaleString()} books` : "every book";
   const first = order === "publication" ? books[0] : undefined;
   return pageMetadata({
-    title: seriesMetaTitle(base, order, total),
+    title: seriesMetaTitle(base, order, total, contentYear(series)),
     description:
       series.description ||
       (order === "publication"

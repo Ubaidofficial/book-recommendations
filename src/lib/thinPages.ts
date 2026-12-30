@@ -11,8 +11,10 @@ import { supabase as getSupabase } from "./supabase";
 import { INDEXABLE_STATUSES, isIndexable } from "./seo";
 import {
   THIN_PERSON_MIN_BOOKS,
+  THIN_LIST_MIN_BOOKS,
   bookHasOwnContent,
   isThinBook,
+  isThinList,
   isThinPerson,
   personThinSignals,
   type PersonThinSignals,
@@ -98,6 +100,7 @@ export async function isBookPageThin(book: BookRef): Promise<boolean> {
 export interface ThinSlugs {
   people: Set<string>;
   books: Set<string>;
+  lists: Set<string>;
 }
 
 const PAGE = 1000;
@@ -186,12 +189,37 @@ async function thinBookSlugs(sb: SupabaseClient): Promise<Set<string>> {
   return thin;
 }
 
+async function thinListSlugs(sb: SupabaseClient): Promise<Set<string>> {
+  // Up to THIN_LIST_MIN_BOOKS recommended books per list: enough to tell thin from not thin.
+  const thin = new Set<string>();
+  let total = 0;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await sb
+      .from("lists")
+      .select("slug, book_lists(book_id, books!inner(recommendation_count))")
+      .in("index_status", INDEXABLE_STATUSES)
+      .not("slug", "is", null)
+      .gt("book_lists.books.recommendation_count", 0)
+      .limit(THIN_LIST_MIN_BOOKS, { referencedTable: "book_lists" })
+      .order("id")
+      .range(page * 100, page * 100 + 99);
+    if (error) throw new Error(`thin lists: ${error.message}`);
+    for (const row of (data || []) as Array<{ slug: string; book_lists: unknown[] | null }>) {
+      total++;
+      if (isThinList(row.book_lists?.length ?? null)) thin.add(row.slug);
+    }
+    if (!data || data.length < 100) break;
+  }
+  // Every list coming back thin means the read was wrong, not the data.
+  return thin.size === total ? new Set() : thin;
+}
+
 /**
- * Slugs of published person/book pages that fall under the thin-page floor,
+ * Slugs of published person/book/list pages that fall under the thin-page floor,
  * for the sitemap to leave out. Any read error → empty sets (nothing removed).
  */
 export async function getThinDetailSlugs(sb: SupabaseClient): Promise<ThinSlugs> {
-  const [people, books] = await Promise.all([
+  const [people, books, lists] = await Promise.all([
     thinPeopleSlugs(sb).catch((e) => {
       console.error("[thinPages] sitemap people check failed, excluding none:", e);
       return new Set<string>();
@@ -200,6 +228,10 @@ export async function getThinDetailSlugs(sb: SupabaseClient): Promise<ThinSlugs>
       console.error("[thinPages] sitemap books check failed, excluding none:", e);
       return new Set<string>();
     }),
+    thinListSlugs(sb).catch((e) => {
+      console.error("[thinPages] sitemap lists check failed, excluding none:", e);
+      return new Set<string>();
+    }),
   ]);
-  return { people, books };
+  return { people, books, lists };
 }

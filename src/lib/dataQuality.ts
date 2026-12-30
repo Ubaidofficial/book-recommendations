@@ -496,12 +496,45 @@ export function isProfilelessSurnameAlias(p: {
   avatar_url: string | null | undefined;
 }): boolean {
   const name = (p.name || "").trim();
+  if (isAggregateRecommender(name)) return true;
   if (!name) return false;             // empty-name rows handled by other guards
   if (name.includes(" ")) return false; // multi-token names are out of scope
   const role = (p.role || "").trim();
   const bio = (p.bio || "").trim();
   const avatar = (p.avatar_url || "").trim();
   return !role && !bio && !avatar;
+}
+
+/**
+ * Import artefacts stored as people: "Book Recommendations (43 Books)" is the heading of a source
+ * page, not a person. They must never be named, or counted, as a recommender.
+ */
+export function isAggregateRecommender(name: string | null | undefined): boolean {
+  return /^book recommendations?\s*\(\d+ books?\)$/i.test((name || "").trim());
+}
+
+/**
+ * True when the source itself ties a quote to this person: their own site, their own tweet, or a URL /
+ * source name carrying their surname. A quote on an interview or round-up page can belong to anyone on
+ * that page (one tim.blog quote is stored against eight people), so passing getProofDisplaySafety is not
+ * enough where a page shows a quote away from the person's own profile.
+ */
+export function isQuoteTiedToPerson(proof: ProofItem, person: PersonItem): boolean {
+  // "Steve Jobs and I definitely read ..." is someone else talking about him.
+  if (person.name && (proof.quote || "").toLowerCase().includes(person.name.trim().toLowerCase())) return false;
+  const url = (proof.source_url || "").trim();
+  const handle = (person.twitter_handle || "").trim().replace(/^@/, "").toLowerCase();
+  const tweet = twitterStatusHandle(url);
+  if (tweet) return !!handle && tweet === handle;
+  const parts = (person.name || "").toLowerCase().split(/\s+/).map((x) => x.replace(/[^a-z0-9]/g, "")).filter(Boolean);
+  const surname = parts[parts.length - 1] || "";
+  if (parts.length < 2 || surname.length < 4) return false;
+  const words = `${url} ${proof.source_name || ""}`.toLowerCase().split(/[^a-z0-9]+/);
+  // "gatesnotes.com" and "jamesclear.com" run the name into the host, so the host is matched loosely.
+  let host = "";
+  try { host = new URL(url).hostname.replace(/^www\./, "").replace(/[^a-z0-9]/g, ""); } catch { return false; }
+  const hostMatch = host.includes(parts.join("")) || (surname.length >= 5 && host.startsWith(surname));
+  return hostMatch || (words.includes(surname) && words.includes(parts[0]));
 }
 
 export function cleanDescription(value: string | null | undefined, maxLength = 700): string | null {

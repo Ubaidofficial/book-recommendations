@@ -8,7 +8,7 @@ import {
   getPersonWrittenCountCached,
   getQualityPeopleCached,
 } from "@/lib/data";
-import { pageMetadata, contentDates, personPageTitle, personMetaDescription, NOINDEX_DETAIL } from "@/lib/seo";
+import { pageMetadata, contentDates, contentYear, personPageTitle, personMetaDescription, NOINDEX_DETAIL } from "@/lib/seo";
 import { detailRobotsDirective } from "@/lib/indexing";
 import { isPersonPageThin } from "@/lib/thinPages";
 import { personJsonLd, faqPageJsonLd } from "@/lib/jsonld";
@@ -121,7 +121,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         ? person.bio
         : undefined);
   return pageMetadata({
-    title: count > 0 ? personPageTitle(person.name, count) : person.meta_title || `${person.name} — Books & Recommendations`,
+    title: count > 0 ? personPageTitle(person.name, count, contentYear(person)) : person.meta_title || `${person.name} — Books & Recommendations`,
     description: desc || "",
     path: `/people/${person.slug}`,
     image: isValidHttpUrl(person.avatar_url) ? person.avatar_url : undefined,

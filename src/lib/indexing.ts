@@ -19,6 +19,17 @@ import { isIndexable, NOINDEX_DETAIL } from "./seo";
 /** A person page needs at least this many recommended books to stand on count alone. */
 export const THIN_PERSON_MIN_BOOKS = 5;
 
+/**
+ * A "Best X Books" page needs at least this many books somebody recommended. Below it the page has
+ * nothing to rank: on 2026-12-30 six published lists had 3-4 such books among 15-66 titles.
+ */
+export const THIN_LIST_MIN_BOOKS = 5;
+
+/** Thin list page. `recommendedBooks` null means "could not be read", which is never thin. */
+export function isThinList(recommendedBooks: number | null | undefined): boolean {
+  return recommendedBooks != null && recommendedBooks < THIN_LIST_MIN_BOOKS;
+}
+
 export interface PersonThinSignals {
   /** Distinct books this person recommends. */
   recommendedBookCount: number;
